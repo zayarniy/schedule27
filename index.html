@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Вход в систему — Расписание 27</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <style>
+        :root {
+            --primary-color: #0d6efd;
+            --gradient-start: #0d6efd;
+            --gradient-end: #0a58ca;
+        }
+        
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%);
+            padding: 20px;
+        }
+        
+        .login-container {
+            width: 100%;
+            max-width: 420px;
+            margin: 0 auto;
+        }
+        
+        .login-card {
+            background: #ffffff;
+            border-radius: 20px;
+            padding: 40px 30px;
+            box-shadow: 0 20px 60px rgba(13, 110, 253, 0.15);
+            transition: transform 0.3s ease;
+        }
+        
+        .login-card:hover {
+            transform: translateY(-2px);
+        }
+        
+        .login-header {
+            text-align: center;
+            margin-bottom: 35px;
+        }
+        
+        .login-header .logo-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 70px;
+            height: 70px;
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+            border-radius: 18px;
+            color: #fff;
+            font-size: 2.2rem;
+            margin-bottom: 16px;
+            box-shadow: 0 8px 24px rgba(13, 110, 253, 0.3);
+        }
+        
+        .login-header h1 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #212529;
+            margin-bottom: 4px;
+        }
+        
+        .login-header p {
+            color: #6c757d;
+            font-size: 0.9rem;
+            margin: 0;
+        }
+        
+        .form-floating {
+            margin-bottom: 16px;
+        }
+        
+        .form-floating .form-control {
+            border-radius: 12px;
+            border: 2px solid #e9ecef;
+            padding: 1rem 0.75rem;
+            height: calc(3.5rem + 2px);
+            transition: all 0.2s;
+        }
+        
+        .form-floating .form-control:focus {
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 4px rgba(13, 110, 253, 0.1);
+        }
+        
+        .form-floating .form-control.is-invalid {
+            border-color: #dc3545;
+        }
+        
+        .form-floating .form-control.is-invalid:focus {
+            box-shadow: 0 0 0 4px rgba(220, 53, 69, 0.1);
+        }
+        
+        .form-floating label {
+            padding: 1rem 0.75rem;
+            color: #6c757d;
+        }
+        
+        .btn-login {
+            width: 100%;
+            padding: 14px;
+            border-radius: 12px;
+            font-weight: 600;
+            font-size: 1rem;
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+            border: none;
+            color: #fff;
+            transition: all 0.3s;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .btn-login:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(13, 110, 253, 0.35);
+        }
+        
+        .btn-login:active {
+            transform: translateY(0);
+        }
+        
+        .btn-login:disabled {
+            opacity: 0.7;
+            transform: none;
+        }
+        
+        .btn-login .spinner-border {
+            width: 1.2rem;
+            height: 1.2rem;
+        }
+        
+        .login-footer {
+            text-align: center;
+            margin-top: 24px;
+            font-size: 0.8rem;
+            color: #6c757d;
+        }
+        
+        .login-footer a {
+            color: var(--primary-color);
+            text-decoration: none;
+        }
+        
+        .login-footer a:hover {
+            text-decoration: underline;
+        }
+        
+        .alert {
+            border-radius: 12px;
+            font-size: 0.9rem;
+            padding: 12px 16px;
+        }
+        
+        .alert i {
+            margin-right: 8px;
+        }
+        
+        /* Mobile optimizations */
+        @media (max-width: 576px) {
+            .login-card {
+                padding: 30px 20px;
+                border-radius: 16px;
+            }
+            
+            .login-header .logo-icon {
+                width: 60px;
+                height: 60px;
+                font-size: 1.8rem;
+            }
+            
+            .login-header h1 {
+                font-size: 1.3rem;
+            }
+            
+            .form-floating .form-control {
+                font-size: 16px; /* Prevent zoom on iOS */
+            }
+            
+            .btn-login {
+                padding: 12px;
+                font-size: 0.95rem;
+            }
+        }
+        
+        @media (max-width: 380px) {
+            .login-card {
+                padding: 24px 16px;
+            }
+            
+            .login-header .logo-icon {
+                width: 50px;
+                height: 50px;
+                font-size: 1.5rem;
+            }
+        }
+        
+        /* Password toggle */
+        .password-toggle {
+            position: absolute;
+            right: 16px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            color: #6c757d;
+            padding: 0;
+            cursor: pointer;
+            z-index: 10;
+        }
+        
+        .password-toggle:hover {
+            color: #212529;
+        }
+        
+        .password-toggle:focus {
+            outline: none;
+        }
+        
+        /* Show/hide password - align with floating label */
+        .form-floating .password-toggle {
+            top: 50%;
+        }
+    </style>
+</head>
+<body>
+    <div class="login-container">
+        <div class="login-card">
+            <!-- Header -->
+            <div class="login-header">
+                <div class="logo-icon">
+                    <i class="bi bi-calendar3"></i>
+                </div>
+                <h1>Расписание 27</h1>
+                <p>Войдите в систему</p>
+            </div>
+
+            <!-- Error message -->
+            <div id="errorAlert" class="alert alert-danger d-none" role="alert">
+                <i class="bi bi-exclamation-triangle-fill"></i>
+                <span id="errorMessage"></span>
+            </div>
+
+            <!-- Login form -->
+            <form id="loginForm" action="login.php" method="POST" novalidate>
+                <div class="form-floating">
+                    <input type="text" class="form-control" id="username" 
+                           name="username" placeholder="Логин" 
+                           autocomplete="username" required>
+                    <label for="username">
+                        <i class="bi bi-person"></i> Логин
+                    </label>
+                </div>
+
+                <div class="form-floating position-relative">
+                    <input type="password" class="form-control" id="password" 
+                           name="password" placeholder="Пароль" 
+                           autocomplete="current-password" required>
+                    <label for="password">
+                        <i class="bi bi-lock"></i> Пароль
+                    </label>
+                    <button type="button" class="password-toggle" id="togglePassword" 
+                            aria-label="Показать/скрыть пароль">
+                        <i class="bi bi-eye" id="toggleIcon"></i>
+                    </button>
+                </div>
+
+                <button type="submit" class="btn btn-login" id="loginBtn">
+                    <span id="loginText">Войти</span>
+                    <span id="loginSpinner" class="d-none">
+                        <span class="spinner-border spinner-border-sm" role="status"></span>
+                        Вход...
+                    </span>
+                </button>
+            </form>
+
+            <!-- Footer -->
+            <div class="login-footer">
+                <p>© 2026 Расписание 27. Все права защищены.</p>
+                <p class="small text-muted">Версия 1.0.0</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        (function() {
+            'use strict';
+
+            // DOM elements
+            const form = document.getElementById('loginForm');
+            const username = document.getElementById('username');
+            const password = document.getElementById('password');
+            const loginBtn = document.getElementById('loginBtn');
+            const loginText = document.getElementById('loginText');
+            const loginSpinner = document.getElementById('loginSpinner');
+            const errorAlert = document.getElementById('errorAlert');
+            const errorMessage = document.getElementById('errorMessage');
+            const togglePassword = document.getElementById('togglePassword');
+            const toggleIcon = document.getElementById('toggleIcon');
+
+            // Check for error in URL (from login.php redirect)
+            const urlParams = new URLSearchParams(window.location.search);
+            const errorParam = urlParams.get('error');
+            if (errorParam) {
+                showError(decodeURIComponent(errorParam));
+            }
+
+            // Form submission
+            form.addEventListener('submit', function(e) {
+                // Client-side validation
+                const usernameVal = username.value.trim();
+                const passwordVal = password.value;
+
+                if (!usernameVal || !passwordVal) {
+                    e.preventDefault();
+                    showError('Пожалуйста, заполните все поля');
+                    return;
+                }
+
+                if (usernameVal.length < 3) {
+                    e.preventDefault();
+                    showError('Логин должен содержать минимум 3 символа');
+                    return;
+                }
+
+                if (passwordVal.length < 4) {
+                    e.preventDefault();
+                    showError('Пароль должен содержать минимум 4 символа');
+                    return;
+                }
+
+                // Show loading state
+                loginBtn.disabled = true;
+                loginText.classList.add('d-none');
+                loginSpinner.classList.remove('d-none');
+                errorAlert.classList.add('d-none');
+            });
+
+            // Toggle password visibility
+            togglePassword.addEventListener('click', function() {
+                const type = password.getAttribute('type') === 'password' ? 'text' : 'password';
+                password.setAttribute('type', type);
+                toggleIcon.classList.toggle('bi-eye');
+                toggleIcon.classList.toggle('bi-eye-slash');
+            });
+
+            // Auto-focus username on load
+            username.focus();
+
+            // Show error function
+            function showError(message) {
+                errorMessage.textContent = message;
+                errorAlert.classList.remove('d-none');
+                errorAlert.classList.add('show');
+                
+                // Highlight fields
+                if (message.toLowerCase().includes('логин')) {
+                    username.classList.add('is-invalid');
+                } else if (message.toLowerCase().includes('пароль')) {
+                    password.classList.add('is-invalid');
+                }
+                
+                // Reset button state
+                loginBtn.disabled = false;
+                loginText.classList.remove('d-none');
+                loginSpinner.classList.add('d-none');
+            }
+
+            // Clear invalid state on input
+            username.addEventListener('input', function() {
+                this.classList.remove('is-invalid');
+                errorAlert.classList.add('d-none');
+            });
+
+            password.addEventListener('input', function() {
+                this.classList.remove('is-invalid');
+                errorAlert.classList.add('d-none');
+            });
+
+            // Enter key support
+            form.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    form.dispatchEvent(new Event('submit'));
+                }
+            });
+
+            // Prevent form resubmission on page refresh
+            if (window.history && window.history.replaceState) {
+                window.history.replaceState(null, null, window.location.pathname);
+            }
+
+        })();
+    </script>
+</body>
+</html>
