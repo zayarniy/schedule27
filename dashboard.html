@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,34 +12,34 @@
             --primary-color: #0d6efd;
             --sidebar-width: 250px;
         }
-        
+
         * {
             box-sizing: border-box;
             margin: 0;
             padding: 0;
         }
-        
+
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             background-color: #f8f9fa;
         }
-        
+
         /* Navbar */
         .navbar-brand {
             font-weight: 700;
             font-size: 1.2rem;
         }
-        
+
         .navbar-brand i {
             color: #0d6efd;
         }
-        
+
         .navbar .user-info {
             display: flex;
             align-items: center;
             gap: 12px;
         }
-        
+
         .navbar .user-avatar {
             width: 36px;
             height: 36px;
@@ -51,17 +52,17 @@
             font-weight: 600;
             font-size: 0.9rem;
         }
-        
+
         .navbar .user-name {
             font-size: 0.9rem;
             font-weight: 500;
         }
-        
+
         .navbar .user-role {
             font-size: 0.75rem;
             color: #6c757d;
         }
-        
+
         /* Sidebar */
         .sidebar {
             position: fixed;
@@ -76,7 +77,7 @@
             transition: transform 0.3s ease;
             z-index: 1000;
         }
-        
+
         .sidebar .nav-link {
             color: #495057;
             padding: 10px 20px;
@@ -86,27 +87,27 @@
             align-items: center;
             gap: 10px;
         }
-        
+
         .sidebar .nav-link:hover {
             background-color: #e9ecef;
             color: var(--primary-color);
         }
-        
+
         .sidebar .nav-link.active {
             background-color: var(--primary-color);
             color: #fff;
         }
-        
+
         .sidebar .nav-link i {
             font-size: 1.2rem;
             width: 24px;
             text-align: center;
         }
-        
+
         .sidebar .nav-link .badge {
             margin-left: auto;
         }
-        
+
         .sidebar .sidebar-footer {
             position: absolute;
             bottom: 20px;
@@ -114,7 +115,7 @@
             right: 0;
             padding: 0 20px;
         }
-        
+
         /* Main content */
         .main-content {
             margin-left: var(--sidebar-width);
@@ -122,40 +123,40 @@
             margin-top: 56px;
             min-height: calc(100vh - 56px);
         }
-        
+
         /* Stats */
         .stat-card {
             background: #fff;
             border-radius: 12px;
             padding: 20px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
             transition: transform 0.2s;
             border-left: 4px solid var(--primary-color);
         }
-        
+
         .stat-card:hover {
             transform: translateY(-2px);
-            box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
         }
-        
+
         .stat-card .stat-icon {
             font-size: 2rem;
             opacity: 0.5;
         }
-        
+
         .stat-card .stat-number {
             font-size: 2rem;
             font-weight: 700;
             color: #212529;
         }
-        
+
         .stat-card .stat-label {
             color: #6c757d;
             font-size: 0.9rem;
             text-transform: uppercase;
             letter-spacing: 0.5px;
         }
-        
+
         /* Session timer */
         .session-timer {
             font-size: 0.8rem;
@@ -165,40 +166,40 @@
             border-radius: 20px;
             border: 1px solid #e9ecef;
         }
-        
+
         /* Mobile */
         @media (max-width: 768px) {
             .sidebar {
                 transform: translateX(-100%);
             }
-            
+
             .sidebar.show {
                 transform: translateX(0);
             }
-            
+
             .main-content {
                 margin-left: 0;
                 padding: 15px;
             }
-            
+
             .navbar-toggler {
                 border: none;
                 padding: 0.5rem;
             }
-            
+
             .navbar-toggler:focus {
                 box-shadow: none;
             }
-            
+
             .stat-card .stat-number {
                 font-size: 1.5rem;
             }
-            
+
             .navbar .user-name {
                 display: none;
             }
         }
-        
+
         .sidebar-overlay {
             display: none;
             position: fixed;
@@ -206,35 +207,43 @@
             left: 0;
             right: 0;
             bottom: 0;
-            background: rgba(0,0,0,0.4);
+            background: rgba(0, 0, 0, 0.4);
             z-index: 999;
         }
-        
+
         .sidebar-overlay.show {
             display: block;
         }
-        
+
         /* Quick actions */
         .quick-action {
             transition: all 0.2s;
         }
-        
+
         .quick-action:hover {
             transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
         }
-        
+
         /* Animations */
         @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
-        
+
         .fade-in {
             animation: fadeIn 0.4s ease;
         }
     </style>
 </head>
+
 <body>
     <!-- Navbar -->
     <nav class="navbar navbar-light bg-white shadow-sm fixed-top">
@@ -248,7 +257,7 @@
                     Расписание 27
                 </a>
             </div>
-            
+
             <div class="user-info">
                 <span class="session-timer d-none d-sm-inline" id="sessionTimer">
                     <i class="bi bi-clock"></i> 60:00
@@ -293,12 +302,18 @@
             <a href="rooms.php" class="nav-link">
                 <i class="bi bi-door-closed"></i> Кабинеты
             </a>
+            <a href="subjects.php" class="nav-link">
+                <i class="bi bi-book"></i> Предметы
+            </a>
+            <a href="lesson_templates.php" class="nav-link">
+                <i class="bi bi-book"></i> Уроки
+            </a>
             <hr class="mx-3">
             <a href="reports.php" class="nav-link">
                 <i class="bi bi-file-earmark-text"></i> Отчёты
             </a>
         </nav>
-        
+
         <div class="sidebar-footer">
             <hr>
             <div class="text-center text-muted small">
@@ -412,7 +427,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        (function() {
+        (function () {
             'use strict';
 
             // ============ Navigation ============
@@ -437,15 +452,15 @@
                 overlay.addEventListener('click', closeMenu);
             }
 
-            document.querySelectorAll('.sidebar .nav-link').forEach(function(link) {
-                link.addEventListener('click', function() {
+            document.querySelectorAll('.sidebar .nav-link').forEach(function (link) {
+                link.addEventListener('click', function () {
                     if (window.innerWidth < 768) {
                         closeMenu();
                     }
                 });
             });
 
-            window.addEventListener('resize', function() {
+            window.addEventListener('resize', function () {
                 if (window.innerWidth >= 768) {
                     closeMenu();
                 }
@@ -457,8 +472,8 @@
 
             function checkSession() {
                 fetch('check_session.php')
-                    .then(function(response) { return response.json(); })
-                    .then(function(data) {
+                    .then(function (response) { return response.json(); })
+                    .then(function (data) {
                         if (!data.authenticated) {
                             // Session expired or not authenticated
                             if (data.expired) {
@@ -467,7 +482,7 @@
                             window.location.href = 'index.html';
                             return;
                         }
-                        
+
                         // Update user info
                         if (data.full_name) {
                             const nameParts = data.full_name.trim().split(' ');
@@ -478,7 +493,7 @@
                             document.getElementById('userInfo').textContent = 'Роль: ' + data.role + ' | ID: ' + data.user_id;
                         }
                     })
-                    .catch(function() {
+                    .catch(function () {
                         // If we can't check session, assume it's expired
                         window.location.href = 'index.html';
                     });
@@ -489,35 +504,35 @@
                 const minutes = Math.floor(timeLeft / 60);
                 const seconds = timeLeft % 60;
                 const display = String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
-                
+
                 document.getElementById('sessionTimer').textContent = '⏱ ' + display;
                 document.getElementById('sessionTimeLeft').textContent = display;
-                
+
                 if (timeLeft <= 0) {
                     clearInterval(sessionTimer);
                     window.location.href = 'logout.php';
                     return;
                 }
-                
+
                 // Warning when 5 minutes left
                 if (timeLeft === 300) {
                     // Отображаем предупреждение
                 }
-                
+
                 timeLeft--;
             }
 
             // ============ Load Statistics ============
             function loadStats() {
                 fetch('api/stats.php')
-                    .then(function(response) { return response.json(); })
-                    .then(function(data) {
+                    .then(function (response) { return response.json(); })
+                    .then(function (data) {
                         document.getElementById('statTeachers').textContent = data.teachers || 0;
                         document.getElementById('statStudents').textContent = data.students || 0;
                         document.getElementById('statClasses').textContent = data.classes || 0;
                         document.getElementById('statSchedule').textContent = data.schedule || 0;
                     })
-                    .catch(function() {
+                    .catch(function () {
                         // Use fallback values if API not ready
                         document.getElementById('statTeachers').textContent = '?';
                         document.getElementById('statStudents').textContent = '?';
@@ -529,12 +544,12 @@
             // ============ Current Time ============
             function updateClock() {
                 const now = new Date();
-                const options = { 
-                    day: '2-digit', 
-                    month: '2-digit', 
+                const options = {
+                    day: '2-digit',
+                    month: '2-digit',
                     year: 'numeric',
-                    hour: '2-digit', 
-                    minute: '2-digit' 
+                    hour: '2-digit',
+                    minute: '2-digit'
                 };
                 document.getElementById('currentTime').textContent = now.toLocaleDateString('ru-RU', options);
             }
@@ -543,21 +558,21 @@
             function init() {
                 // Check session immediately
                 checkSession();
-                
+
                 // Load statistics
                 loadStats();
-                
+
                 // Start session timer
                 updateSessionTimer();
                 sessionTimer = setInterval(updateSessionTimer, 1000);
-                
+
                 // Start clock
                 updateClock();
                 setInterval(updateClock, 30000);
-                
+
                 // Check session periodically (every 30 seconds)
                 setInterval(checkSession, 30000);
-                
+
                 // Refresh stats every 60 seconds
                 setInterval(loadStats, 60000);
             }
@@ -572,4 +587,5 @@
         })();
     </script>
 </body>
+
 </html>
