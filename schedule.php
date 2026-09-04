@@ -1,5 +1,5 @@
 <?php
-// schedule.php - Управление расписанием
+// schedule.php - Управление расписанием с Drag-and-Drop
 
 require_once 'config.php';
 require_once 'db.php';
@@ -109,6 +109,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
     }
     
+    // Копирование ячейки (Drag-and-Drop)
+    elseif ($_POST['action'] === 'copy_cell') {
+        $source_id = intval($_POST['source_id'] ?? 0);
+        $target_id = intval($_POST['target_id'] ?? 0);
+        
+        if ($source_id <= 0 || $target_id <= 0) {
+            $error = 'Неверные ID записей';
+        } else {
+            try {
+                // Получаем данные источника
+                $source = $db->fetchOne("SELECT * FROM schedule WHERE id = :id", ['id' => $source_id]);
+                if (!$source) {
+                    $error = 'Исходная ячейка не найдена';
+                } else {
+                    // Обновляем целевую ячейку данными из источника
+                    $db->update('schedule', [
+                        'teacher_id' => $source['teacher_id'],
+                        'subject_id' => $source['subject_id'],
+                        'room_id' => $source['room_id'],
+                        'student_group_id' => $source['student_group_id'],
+                        'additional_info' => $source['additional_info']
+                    ], 'id = :id', ['id' => $target_id]);
+                    $message = 'Информация скопирована в ячейку';
+                }
+            } catch (PDOException $e) {
+                $error = 'Ошибка: ' . $e->getMessage();
+            }
+        }
+    }
+    
     // Очистка ячейки
     elseif ($_POST['action'] === 'clear_cell' && isset($_POST['schedule_id'])) {
         $schedule_id = intval($_POST['schedule_id']);
@@ -174,7 +204,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $error = 'Заполните все поля и выберите хотя бы одного ученика';
         } else {
             try {
-                // Проверяем, существует ли группа с таким именем в подгруппе
                 $exists = $db->fetchOne(
                     "SELECT id FROM student_groups WHERE subgroup_id = :subgroup_id AND name = :name",
                     ['subgroup_id' => $subgroup_id, 'name' => $name]
@@ -183,13 +212,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 if ($exists) {
                     $error = 'Группа с таким именем уже существует в этой подгруппе';
                 } else {
-                    // Создаём группу
                     $group_id = $db->insert('student_groups', [
                         'name' => $name,
                         'subgroup_id' => $subgroup_id
                     ]);
                     
-                    // Добавляем учеников
                     foreach ($students as $student_id) {
                         $db->insert('student_group_members', [
                             'student_id' => intval($student_id),
@@ -318,26 +345,6 @@ function getTeacherFullName($teacher) {
     }
     return $name ?: 'Неизвестный учитель';
 }
-
-function getStudentsByClass($class_id) {
-    global $db;
-    return $db->fetchAll(
-        "SELECT id, last_name, first_name, patronymic FROM students WHERE class_id = :class_id ORDER BY last_name, first_name",
-        ['class_id' => $class_id]
-    );
-}
-
-function getGroupStudents($group_id) {
-    global $db;
-    return $db->fetchAll(
-        "SELECT s.id, s.last_name, s.first_name, s.patronymic 
-         FROM student_group_members sgm 
-         JOIN students s ON sgm.student_id = s.id 
-         WHERE sgm.group_id = :group_id 
-         ORDER BY s.last_name, s.first_name",
-        ['group_id' => $group_id]
-    );
-}
 ?>
 <!DOCTYPE html>
 <html lang="ru">
@@ -404,9 +411,18 @@ function getGroupStudents($group_id) {
             border-radius: 4px;
             transition: all 0.2s;
             position: relative;
+            user-select: none;
         }
         .schedule-grid .cell-content:hover {
             background: #f0f7ff;
+        }
+        .schedule-grid .cell-content.dragging {
+            opacity: 0.5;
+            transform: scale(0.95);
+        }
+        .schedule-grid .cell-content.drag-over {
+            background: #cfe2ff !important;
+            border: 2px dashed #0d6efd;
         }
         .schedule-grid .cell-content .teacher {
             font-weight: 500;
@@ -433,12 +449,32 @@ function getGroupStudents($group_id) {
             border-radius: 8px;
             background: #e3f2fd;
             color: #0d6efd;
-            cursor: pointer;
+            cursor: grab;
             transition: all 0.2s;
+            z-index: 5;
         }
         .schedule-grid .cell-content .group-badge:hover {
             background: #0d6efd;
             color: #fff;
+        }
+        .schedule-grid .cell-content .group-badge:active {
+            cursor: grabbing;
+        }
+        .schedule-grid .cell-content .drag-handle {
+            position: absolute;
+            bottom: 2px;
+            right: 2px;
+            font-size: 0.7rem;
+            color: #adb5bd;
+            cursor: grab;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        .schedule-grid .cell-content:hover .drag-handle {
+            opacity: 1;
+        }
+        .schedule-grid .cell-content .drag-handle:active {
+            cursor: grabbing;
         }
         .schedule-grid .row-header {
             font-weight: 600;
@@ -589,6 +625,29 @@ function getGroupStudents($group_id) {
         .group-selector .list-group-item .badge {
             font-size: 0.7rem;
         }
+        
+        /* Drag and drop visual feedback */
+        .drag-ghost {
+            opacity: 0.8;
+            transform: scale(0.95);
+            box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+            border: 2px solid #0d6efd;
+            border-radius: 8px;
+            padding: 8px;
+            background: #fff;
+            position: fixed;
+            pointer-events: none;
+            z-index: 9999;
+            font-size: 0.85rem;
+            max-width: 200px;
+        }
+        .drag-ghost .subject {
+            font-weight: 600;
+        }
+        .drag-ghost .teacher {
+            font-size: 0.8rem;
+            color: #6c757d;
+        }
     </style>
 </head>
 <body>
@@ -639,7 +698,7 @@ function getGroupStudents($group_id) {
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
                 <div>
                     <h4 class="mb-0"><i class="bi bi-table text-primary"></i> Расписание</h4>
-                    <small class="text-muted">Управление расписанием</small>
+                    <small class="text-muted">Перетаскивайте ячейки для копирования информации</small>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
                     <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createScheduleModal">
@@ -715,6 +774,9 @@ function getGroupStudents($group_id) {
                         <span class="info ms-2">
                             <i class="bi bi-clock"></i> <?= htmlspecialchars($view_template) ?>
                         </span>
+                        <span class="info ms-2 text-muted">
+                            <i class="bi bi-arrows-move"></i> Перетащите для копирования
+                        </span>
                     </div>
                     <div>
                         <form method="POST" class="d-inline" onsubmit="return confirm('Удалить это расписание?')">
@@ -771,6 +833,7 @@ function getGroupStudents($group_id) {
                                             <?php 
                                             $key = $lesson['id'] . '_' . $subgroup['id'];
                                             $cell = $schedule_data[$key] ?? null;
+                                            $hasData = $cell && ($cell['teacher_id'] || $cell['subject_id'] || $cell['room_id'] || $cell['student_group_id']);
                                             ?>
                                             <td class="text-center align-middle">
                                                 <div class="cell-content" 
@@ -781,9 +844,11 @@ function getGroupStudents($group_id) {
                                                      data-subject-id="<?= $cell && $cell['subject_id'] ? $cell['subject_id'] : '' ?>"
                                                      data-room-id="<?= $cell && $cell['room_id'] ? $cell['room_id'] : '' ?>"
                                                      data-group-id="<?= $cell && $cell['student_group_id'] ? $cell['student_group_id'] : '' ?>"
+                                                     data-group-name="<?= htmlspecialchars($cell && $cell['group_name'] ? $cell['group_name'] : '') ?>"
                                                      data-additional="<?= htmlspecialchars($cell && $cell['additional_info'] ? $cell['additional_info'] : '') ?>"
+                                                     draggable="true"
                                                      onclick="openEditModal(this)">
-                                                    <?php if ($cell && ($cell['teacher_id'] || $cell['subject_id'] || $cell['room_id'] || $cell['student_group_id'])): ?>
+                                                    <?php if ($hasData): ?>
                                                         <div class="subject"><?= htmlspecialchars($cell['subject_name'] ?? '') ?></div>
                                                         <?php if ($cell['teacher_id']): ?>
                                                             <div class="teacher"><?= getTeacherFullName($cell) ?></div>
@@ -795,7 +860,7 @@ function getGroupStudents($group_id) {
                                                             <div class="small text-muted"><i class="bi bi-info-circle"></i> <?= htmlspecialchars($cell['additional_info']) ?></div>
                                                         <?php endif; ?>
                                                         <?php if ($cell['student_group_id'] && $cell['group_name']): ?>
-                                                            <div class="group-badge" onclick="event.stopPropagation(); openGroupModal(this.parentElement)" title="Группа: <?= htmlspecialchars($cell['group_name']) ?>">
+                                                            <div class="group-badge" onclick="event.stopPropagation(); openGroupModal(this.parentElement)" title="Группа: <?= htmlspecialchars($cell['group_name']) ?> (перетащите для копирования)">
                                                                 <i class="bi bi-people"></i> <?= htmlspecialchars($cell['group_name']) ?>
                                                             </div>
                                                         <?php else: ?>
@@ -803,6 +868,9 @@ function getGroupStudents($group_id) {
                                                                 <i class="bi bi-plus-circle"></i>
                                                             </div>
                                                         <?php endif; ?>
+                                                        <div class="drag-handle" title="Перетащите для копирования">
+                                                            <i class="bi bi-arrows-move"></i>
+                                                        </div>
                                                     <?php else: ?>
                                                         <span class="empty"><i class="bi bi-plus-circle"></i> Назначить</span>
                                                         <div class="group-badge" onclick="event.stopPropagation(); openGroupModal(this.parentElement)" title="Назначить группу">
@@ -1222,6 +1290,236 @@ function getGroupStudents($group_id) {
                 }
             });
 
+            // ============ Drag and Drop ============
+            let dragSource = null;
+            let dragData = null;
+            let ghostElement = null;
+
+            document.addEventListener('dragstart', function(e) {
+                const cell = e.target.closest('.cell-content');
+                if (!cell) return;
+                
+                // Проверяем, не перетаскиваем ли мы значок группы
+                if (e.target.closest('.group-badge')) {
+                    // Перетаскивание группы
+                    const groupId = cell.getAttribute('data-group-id');
+                    const groupName = cell.getAttribute('data-group-name');
+                    if (groupId && groupName) {
+                        dragData = {
+                            type: 'group',
+                            groupId: groupId,
+                            groupName: groupName,
+                            sourceId: cell.getAttribute('data-schedule-id')
+                        };
+                        e.dataTransfer.setData('text/plain', JSON.stringify(dragData));
+                        e.dataTransfer.effectAllowed = 'copy';
+                        
+                        // Создаём ghost элемент
+                        ghostElement = document.createElement('div');
+                        ghostElement.className = 'drag-ghost';
+                        ghostElement.innerHTML = '<div class="subject"><i class="bi bi-people"></i> ' + groupName + '</div>';
+                        ghostElement.style.position = 'fixed';
+                        ghostElement.style.pointerEvents = 'none';
+                        ghostElement.style.zIndex = '9999';
+                        document.body.appendChild(ghostElement);
+                        
+                        cell.classList.add('dragging');
+                        dragSource = cell;
+                        return;
+                    }
+                    return;
+                }
+                
+                // Перетаскивание ячейки
+                const scheduleId = cell.getAttribute('data-schedule-id');
+                const teacherId = cell.getAttribute('data-teacher-id');
+                const subjectId = cell.getAttribute('data-subject-id');
+                const roomId = cell.getAttribute('data-room-id');
+                const additional = cell.getAttribute('data-additional');
+                const groupId = cell.getAttribute('data-group-id');
+                
+                // Проверяем, есть ли данные для копирования
+                if (!teacherId && !subjectId && !roomId && !groupId) {
+                    e.preventDefault();
+                    return;
+                }
+                
+                dragData = {
+                    type: 'cell',
+                    scheduleId: scheduleId,
+                    teacherId: teacherId,
+                    subjectId: subjectId,
+                    roomId: roomId,
+                    groupId: groupId,
+                    additional: additional
+                };
+                
+                e.dataTransfer.setData('text/plain', JSON.stringify(dragData));
+                e.dataTransfer.effectAllowed = 'copy';
+                
+                // Создаём ghost элемент
+                const subjectName = cell.querySelector('.subject')?.textContent || 'Пусто';
+                const teacherName = cell.querySelector('.teacher')?.textContent || '';
+                ghostElement = document.createElement('div');
+                ghostElement.className = 'drag-ghost';
+                ghostElement.innerHTML = '<div class="subject">' + subjectName + '</div>' +
+                                         (teacherName ? '<div class="teacher">' + teacherName + '</div>' : '');
+                ghostElement.style.position = 'fixed';
+                ghostElement.style.pointerEvents = 'none';
+                ghostElement.style.zIndex = '9999';
+                document.body.appendChild(ghostElement);
+                
+                cell.classList.add('dragging');
+                dragSource = cell;
+            });
+
+            document.addEventListener('dragend', function(e) {
+                // Удаляем ghost элемент
+                if (ghostElement) {
+                    ghostElement.remove();
+                    ghostElement = null;
+                }
+                
+                if (dragSource) {
+                    dragSource.classList.remove('dragging');
+                    dragSource = null;
+                }
+                
+                // Убираем подсветку
+                document.querySelectorAll('.cell-content.drag-over').forEach(function(el) {
+                    el.classList.remove('drag-over');
+                });
+                
+                dragData = null;
+            });
+
+            document.addEventListener('dragover', function(e) {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'copy';
+                
+                // Подсвечиваем ячейку под курсором
+                const cell = e.target.closest('.cell-content');
+                document.querySelectorAll('.cell-content.drag-over').forEach(function(el) {
+                    if (el !== cell) el.classList.remove('drag-over');
+                });
+                if (cell) {
+                    cell.classList.add('drag-over');
+                    
+                    // Обновляем позицию ghost элемента
+                    if (ghostElement) {
+                        ghostElement.style.left = (e.clientX + 15) + 'px';
+                        ghostElement.style.top = (e.clientY + 15) + 'px';
+                    }
+                }
+            });
+
+            document.addEventListener('drop', function(e) {
+                e.preventDefault();
+                
+                const targetCell = e.target.closest('.cell-content');
+                if (!targetCell) return;
+                
+                targetCell.classList.remove('drag-over');
+                
+                if (ghostElement) {
+                    ghostElement.remove();
+                    ghostElement = null;
+                }
+                
+                if (dragSource) {
+                    dragSource.classList.remove('dragging');
+                }
+                
+                try {
+                    const data = JSON.parse(e.dataTransfer.getData('text/plain'));
+                    
+                    // Проверяем, что это копирование в другую ячейку
+                    const targetId = targetCell.getAttribute('data-schedule-id');
+                    if (!targetId) {
+                        // Если у целевой ячейки нет ID, создаём её
+                        const lessonId = targetCell.getAttribute('data-lesson-id');
+                        const subgroupId = targetCell.getAttribute('data-subgroup-id');
+                        
+                        fetch('api/create_schedule_cell.php', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                            body: 'lesson_id=' + lessonId + '&subgroup_id=' + subgroupId
+                        })
+                        .then(function(response) { return response.json(); })
+                        .then(function(result) {
+                            if (result.id) {
+                                targetCell.setAttribute('data-schedule-id', result.id);
+                                performDrop(result.id, data);
+                            }
+                        });
+                        return;
+                    }
+                    
+                    performDrop(targetId, data);
+                    
+                } catch (error) {
+                    console.error('Drop error:', error);
+                }
+                
+                dragSource = null;
+                dragData = null;
+            });
+
+            function performDrop(targetScheduleId, data) {
+                if (data.type === 'group') {
+                    // Назначаем группу на целевую ячейку
+                    const form = document.createElement('form');
+                    form.method = 'POST';
+                    
+                    const actionInput = document.createElement('input');
+                    actionInput.type = 'hidden';
+                    actionInput.name = 'action';
+                    actionInput.value = 'assign_group';
+                    form.appendChild(actionInput);
+                    
+                    const scheduleInput = document.createElement('input');
+                    scheduleInput.type = 'hidden';
+                    scheduleInput.name = 'schedule_id';
+                    scheduleInput.value = targetScheduleId;
+                    form.appendChild(scheduleInput);
+                    
+                    const groupInput = document.createElement('input');
+                    groupInput.type = 'hidden';
+                    groupInput.name = 'group_id';
+                    groupInput.value = data.groupId;
+                    form.appendChild(groupInput);
+                    
+                    document.body.appendChild(form);
+                    form.submit();
+                    
+                } else if (data.type === 'cell') {
+                    // Копируем данные из ячейки
+                    const form = document.createElement('form');
+                    form.method = 'POST';
+                    
+                    const actionInput = document.createElement('input');
+                    actionInput.type = 'hidden';
+                    actionInput.name = 'action';
+                    actionInput.value = 'copy_cell';
+                    form.appendChild(actionInput);
+                    
+                    const sourceInput = document.createElement('input');
+                    sourceInput.type = 'hidden';
+                    sourceInput.name = 'source_id';
+                    sourceInput.value = data.scheduleId;
+                    form.appendChild(sourceInput);
+                    
+                    const targetInput = document.createElement('input');
+                    targetInput.type = 'hidden';
+                    targetInput.name = 'target_id';
+                    targetInput.value = targetScheduleId;
+                    form.appendChild(targetInput);
+                    
+                    document.body.appendChild(form);
+                    form.submit();
+                }
+            }
+
             // ============ Group Modal ============
             const groupModal = new bootstrap.Modal(document.getElementById('groupModal'));
             let currentGroupElement = null;
@@ -1466,7 +1764,6 @@ function getGroupStudents($group_id) {
                 }
                 
                 if (confirm('Удалить группу? Это действие нельзя отменить.')) {
-                    // Сначала снимаем привязку группы с ячейки
                     const form = document.createElement('form');
                     form.method = 'POST';
                     
