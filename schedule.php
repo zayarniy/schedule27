@@ -56,7 +56,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                         t.patronymic AS teacher_patronymic,
                         sub.name AS subject_name,
                         r.name AS room_name,
-                        sg.name AS group_name
+                        sg.name AS group_name,
+                        sg.class_id AS group_class_id
                     FROM schedule s
                     LEFT JOIN teachers t ON s.teacher_id = t.id
                     LEFT JOIN subjects sub ON s.subject_id = sub.id
@@ -99,7 +100,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                             t.patronymic AS teacher_patronymic,
                             sub.name AS subject_name,
                             r.name AS room_name,
-                            sg.name AS group_name
+                            sg.name AS group_name,
+                            sg.class_id AS group_class_id
                         FROM schedule s
                         LEFT JOIN teachers t ON s.teacher_id = t.id
                         LEFT JOIN subjects sub ON s.subject_id = sub.id
@@ -137,7 +139,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                         t.patronymic AS teacher_patronymic,
                         sub.name AS subject_name,
                         r.name AS room_name,
-                        sg.name AS group_name
+                        sg.name AS group_name,
+                        sg.class_id AS group_class_id
                     FROM schedule s
                     LEFT JOIN teachers t ON s.teacher_id = t.id
                     LEFT JOIN subjects sub ON s.subject_id = sub.id
@@ -172,7 +175,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                         t.patronymic AS teacher_patronymic,
                         sub.name AS subject_name,
                         r.name AS room_name,
-                        sg.name AS group_name
+                        sg.name AS group_name,
+                        sg.class_id AS group_class_id
                     FROM schedule s
                     LEFT JOIN teachers t ON s.teacher_id = t.id
                     LEFT JOIN subjects sub ON s.subject_id = sub.id
@@ -187,41 +191,124 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
             }
         }
         
-        // Получение всех групп
-        elseif ($action === 'get_all_groups') {
-            $groups = $db->fetchAll("
+        // Получение групп по классу
+        elseif ($action === 'get_groups_by_class') {
+            $class_id = intval($_POST['class_id'] ?? 0);
+            
+            $sql = "
                 SELECT 
                     g.id, 
                     g.name,
+                    g.class_id,
                     COUNT(sgm.student_id) AS student_count
                 FROM student_groups g
                 LEFT JOIN student_group_members sgm ON g.id = sgm.group_id
-                GROUP BY g.id
-                ORDER BY g.name
-            ");
+            ";
+            $params = [];
             
+            if ($class_id > 0) {
+                $sql .= " WHERE g.class_id = :class_id";
+                $params['class_id'] = $class_id;
+            }
+            
+            $sql .= " GROUP BY g.id ORDER BY g.name";
+            
+            $groups = $db->fetchAll($sql, $params);
             $response['success'] = true;
             $response['data'] = $groups;
+        }
+        
+        // Получение данных группы
+        elseif ($action === 'get_group_data') {
+            $group_id = intval($_POST['group_id'] ?? 0);
+            if ($group_id <= 0) {
+                $response['message'] = 'Неверный ID группы';
+            } else {
+                $group = $db->fetchOne("
+                    SELECT 
+                        g.id, 
+                        g.name,
+                        g.class_id,
+                        COUNT(sgm.student_id) AS student_count
+                    FROM student_groups g
+                    LEFT JOIN student_group_members sgm ON g.id = sgm.group_id
+                    WHERE g.id = :id
+                    GROUP BY g.id
+                ", ['id' => $group_id]);
+                
+                $students = $db->fetchAll("
+                    SELECT s.id, s.last_name, s.first_name, s.patronymic, s.class_number
+                    FROM student_group_members sgm
+                    JOIN students s ON sgm.student_id = s.id
+                    WHERE sgm.group_id = :group_id
+                    ORDER BY s.last_name, s.first_name
+                ", ['group_id' => $group_id]);
+                
+                $response['success'] = true;
+                $response['data'] = [
+                    'group' => $group,
+                    'students' => $students
+                ];
+            }
+        }
+        
+        // Обновление состава группы
+        elseif ($action === 'update_group_students') {
+            $group_id = intval($_POST['group_id'] ?? 0);
+            $students = isset($_POST['students']) ? json_decode($_POST['students'], true) : [];
+            
+            if ($group_id <= 0) {
+                $response['message'] = 'Неверный ID группы';
+            } else {
+                $db->delete('student_group_members', 'group_id = :id', ['id' => $group_id]);
+                
+                foreach ($students as $student_id) {
+                    $db->insert('student_group_members', [
+                        'student_id' => intval($student_id),
+                        'group_id' => $group_id
+                    ]);
+                }
+                
+                $response['success'] = true;
+                $response['message'] = 'Состав группы обновлён';
+            }
+        }
+        
+        // Удаление группы
+        elseif ($action === 'delete_group') {
+            $group_id = intval($_POST['group_id'] ?? 0);
+            if ($group_id <= 0) {
+                $response['message'] = 'Неверный ID группы';
+            } else {
+                $db->update('schedule', ['student_group_id' => null], 'student_group_id = :id', ['id' => $group_id]);
+                $db->delete('student_group_members', 'group_id = :id', ['id' => $group_id]);
+                $db->delete('student_groups', 'id = :id', ['id' => $group_id]);
+                
+                $response['success'] = true;
+                $response['message'] = 'Группа удалена';
+            }
         }
         
         // Создание группы
         elseif ($action === 'create_group') {
             $name = trim($_POST['group_name'] ?? '');
+            $class_id = intval($_POST['class_id'] ?? 0);
             $students = isset($_POST['students']) ? json_decode($_POST['students'], true) : [];
             
-            if (empty($name) || empty($students)) {
-                $response['message'] = 'Заполните название и выберите хотя бы одного ученика';
+            if (empty($name) || empty($students) || $class_id <= 0) {
+                $response['message'] = 'Заполните все поля и выберите хотя бы одного ученика';
             } else {
                 $exists = $db->fetchOne(
-                    "SELECT id FROM student_groups WHERE name = :name",
-                    ['name' => $name]
+                    "SELECT id FROM student_groups WHERE name = :name AND class_id = :class_id",
+                    ['name' => $name, 'class_id' => $class_id]
                 );
                 
                 if ($exists) {
-                    $response['message'] = 'Группа с таким именем уже существует';
+                    $response['message'] = 'Группа с таким именем уже существует в этом классе';
                 } else {
                     $group_id = $db->insert('student_groups', [
                         'name' => $name,
+                        'class_id' => $class_id,
                         'subgroup_id' => null
                     ]);
                     
@@ -236,6 +323,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                         SELECT 
                             g.id, 
                             g.name,
+                            g.class_id,
                             COUNT(sgm.student_id) AS student_count
                         FROM student_groups g
                         LEFT JOIN student_group_members sgm ON g.id = sgm.group_id
@@ -247,43 +335,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                     $response['message'] = 'Группа "' . $name . '" успешно создана с ' . count($students) . ' учениками';
                     $response['data'] = $groupData;
                 }
-            }
-        }
-        
-        // Удаление группы
-        elseif ($action === 'delete_group') {
-            $group_id = intval($_POST['group_id'] ?? 0);
-            if ($group_id <= 0) {
-                $response['message'] = 'Неверный ID группы';
-            } else {
-                // Сначала снимаем привязку группы со всех ячеек
-                $db->update('schedule', ['student_group_id' => null], 'student_group_id = :id', ['id' => $group_id]);
-                // Удаляем членов группы
-                $db->delete('student_group_members', 'group_id = :id', ['id' => $group_id]);
-                // Удаляем группу
-                $db->delete('student_groups', 'id = :id', ['id' => $group_id]);
-                
-                $response['success'] = true;
-                $response['message'] = 'Группа удалена';
-            }
-        }
-        
-        // Получение учеников группы
-        elseif ($action === 'get_group_students') {
-            $group_id = intval($_POST['group_id'] ?? 0);
-            if ($group_id <= 0) {
-                $response['message'] = 'Неверный ID группы';
-            } else {
-                $students = $db->fetchAll("
-                    SELECT s.id, s.last_name, s.first_name, s.patronymic, s.class_number
-                    FROM student_group_members sgm
-                    JOIN students s ON sgm.student_id = s.id
-                    WHERE sgm.group_id = :group_id
-                    ORDER BY s.last_name, s.first_name
-                ", ['group_id' => $group_id]);
-                
-                $response['success'] = true;
-                $response['data'] = $students;
             }
         }
         
@@ -301,60 +352,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
             $students = $db->fetchAll($sql, $params);
             $response['success'] = true;
             $response['data'] = $students;
-        }
-        
-        // Быстрое добавление предмета
-        elseif ($action === 'quick_add_subject') {
-            $name = trim($_POST['name'] ?? '');
-            if (!empty($name)) {
-                $db->insert('subjects', ['name' => $name]);
-                $newSubject = $db->fetchOne("SELECT * FROM subjects WHERE name = :name", ['name' => $name]);
-                $response['success'] = true;
-                $response['message'] = 'Предмет "' . $name . '" успешно добавлен';
-                $response['data'] = $newSubject;
-            } else {
-                $response['message'] = 'Введите название предмета';
-            }
-        }
-        
-        // Быстрое добавление кабинета
-        elseif ($action === 'quick_add_room') {
-            $name = trim($_POST['name'] ?? '');
-            if (!empty($name)) {
-                $db->insert('rooms', ['name' => $name]);
-                $newRoom = $db->fetchOne("SELECT * FROM rooms WHERE name = :name", ['name' => $name]);
-                $response['success'] = true;
-                $response['message'] = 'Кабинет "' . $name . '" успешно добавлен';
-                $response['data'] = $newRoom;
-            } else {
-                $response['message'] = 'Введите название кабинета';
-            }
-        }
-        
-        // Быстрое добавление учителя
-        elseif ($action === 'quick_add_teacher') {
-            $last_name = trim($_POST['last_name'] ?? '');
-            $first_name = trim($_POST['first_name'] ?? '');
-            $patronymic = trim($_POST['patronymic'] ?? '');
-            
-            if (empty($last_name) || empty($first_name)) {
-                $response['message'] = 'Фамилия и имя обязательны для заполнения';
-            } else {
-                $db->insert('teachers', [
-                    'last_name' => $last_name,
-                    'first_name' => $first_name,
-                    'patronymic' => $patronymic ?: null,
-                    'main_room_id' => null,
-                    'info' => null
-                ]);
-                $newTeacher = $db->fetchOne(
-                    "SELECT * FROM teachers WHERE last_name = :last_name AND first_name = :first_name",
-                    ['last_name' => $last_name, 'first_name' => $first_name]
-                );
-                $response['success'] = true;
-                $response['message'] = 'Учитель "' . $last_name . ' ' . $first_name . '" успешно добавлен';
-                $response['data'] = $newTeacher;
-            }
         }
         
         // Создание ячейки
@@ -446,7 +443,8 @@ if ($view_class_id > 0 && !empty($view_template)) {
                 t.patronymic AS teacher_patronymic,
                 sub.name AS subject_name,
                 r.name AS room_name,
-                sg.name AS group_name
+                sg.name AS group_name,
+                sg.class_id AS group_class_id
             FROM schedule s
             LEFT JOIN teachers t ON s.teacher_id = t.id
             LEFT JOIN subjects sub ON s.subject_id = sub.id
@@ -469,18 +467,6 @@ if ($view_class_id > 0 && !empty($view_template)) {
 $all_teachers = $db->fetchAll("SELECT * FROM teachers ORDER BY last_name, first_name");
 $all_subjects = $db->fetchAll("SELECT * FROM subjects ORDER BY name");
 $all_rooms = $db->fetchAll("SELECT * FROM rooms ORDER BY name");
-
-// Получаем все группы
-$all_groups = $db->fetchAll("
-    SELECT 
-        g.id, 
-        g.name,
-        COUNT(sgm.student_id) AS student_count
-    FROM student_groups g
-    LEFT JOIN student_group_members sgm ON g.id = sgm.group_id
-    GROUP BY g.id
-    ORDER BY g.name
-");
 
 // ============================================
 // Вспомогательные функции
@@ -606,13 +592,57 @@ function getTeacherFullName($teacher) {
             border-radius: 8px;
             background: #e3f2fd;
             color: #0d6efd;
-            cursor: default;
+            cursor: grab;
             z-index: 5;
+            transition: all 0.2s;
+            border: none;
+            line-height: 1.4;
+        }
+        .schedule-grid .cell-content .group-badge:active {
+            cursor: grabbing;
         }
         .schedule-grid .cell-content .group-badge.has-group {
             background: #d1e7dd;
             color: #0f5132;
+            cursor: grab;
+        }
+        .schedule-grid .cell-content .group-badge.has-group:hover {
+            background: #b7dfc9;
+            transform: scale(1.05);
+        }
+        .schedule-grid .cell-content .group-badge .group-tooltip {
+            display: none;
+            position: absolute;
+            bottom: 100%;
+            right: 0;
+            background: #fff;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            padding: 8px 12px;
+            min-width: 200px;
+            max-width: 300px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+            z-index: 100;
+            font-size: 0.75rem;
+            color: #212529;
+            text-align: left;
+            font-weight: normal;
             cursor: default;
+            pointer-events: none;
+        }
+        .schedule-grid .cell-content .group-badge.has-group:hover .group-tooltip {
+            display: block;
+        }
+        .schedule-grid .cell-content .group-badge .group-tooltip .student-item {
+            padding: 2px 0;
+            border-bottom: 1px solid #f1f1f1;
+        }
+        .schedule-grid .cell-content .group-badge .group-tooltip .student-item:last-child {
+            border-bottom: none;
+        }
+        .schedule-grid .cell-content .group-badge .group-tooltip .student-count {
+            color: #6c757d;
+            font-size: 0.7rem;
         }
         .schedule-grid .cell-content .drag-handle {
             position: absolute;
@@ -723,6 +753,17 @@ function getTeacherFullName($teacher) {
         .group-tool-panel .panel-header .title i {
             color: #0d6efd;
         }
+        .group-tool-panel .panel-header .class-filter {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .group-tool-panel .panel-header .class-filter select {
+            font-size: 0.8rem;
+            padding: 4px 8px;
+            border-radius: 6px;
+            border: 1px solid #dee2e6;
+        }
         .group-tool-panel .selected-group {
             display: flex;
             align-items: center;
@@ -743,27 +784,52 @@ function getTeacherFullName($teacher) {
         .group-tool-panel .selected-group .remove-group:hover {
             color: #b02a37;
         }
+        .group-tool-panel .group-list-container {
+            max-height: 120px;
+            overflow-y: auto;
+            margin-top: 8px;
+            padding-right: 4px;
+        }
+        .group-tool-panel .group-list-container::-webkit-scrollbar {
+            width: 4px;
+        }
+        .group-tool-panel .group-list-container::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 4px;
+        }
+        .group-tool-panel .group-list-container::-webkit-scrollbar-thumb {
+            background: #c1c7cd;
+            border-radius: 4px;
+        }
+        .group-tool-panel .group-list-container::-webkit-scrollbar-thumb:hover {
+            background: #a8aeb4;
+        }
         .group-tool-panel .group-list {
             display: flex;
             flex-wrap: wrap;
             gap: 6px;
-            margin-top: 8px;
+            padding: 2px 0;
         }
         .group-tool-panel .group-list .group-item {
             padding: 4px 12px;
             border-radius: 16px;
             font-size: 0.8rem;
-            cursor: pointer;
+            cursor: grab;
             border: 2px solid #e9ecef;
             background: #fff;
             transition: all 0.2s;
             display: flex;
             align-items: center;
             gap: 4px;
+            white-space: nowrap;
         }
         .group-tool-panel .group-list .group-item:hover {
             border-color: #0d6efd;
             background: #f0f7ff;
+            transform: translateY(-1px);
+        }
+        .group-tool-panel .group-list .group-item:active {
+            cursor: grabbing;
         }
         .group-tool-panel .group-list .group-item.active {
             border-color: #0d6efd;
@@ -807,6 +873,32 @@ function getTeacherFullName($teacher) {
             font-size: 0.9rem;
         }
         
+        /* Edit group modal */
+        .edit-group-modal .student-list {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .edit-group-modal .student-list .form-check {
+            padding: 4px 8px;
+            border-radius: 4px;
+            transition: background 0.2s;
+        }
+        .edit-group-modal .student-list .form-check:hover {
+            background: #f8f9fa;
+        }
+        .edit-group-modal .student-list .form-check-input:checked + .form-check-label {
+            font-weight: 600;
+            color: #0d6efd;
+        }
+        .edit-group-modal .current-students-list {
+            max-height: 150px;
+            overflow-y: auto;
+        }
+        .edit-group-modal .current-students-list .list-group-item {
+            padding: 4px 12px;
+            font-size: 0.9rem;
+        }
+        
         @media (max-width: 768px) {
             .sidebar { transform: translateX(-100%); }
             .sidebar.show { transform: translateX(0); }
@@ -842,8 +934,14 @@ function getTeacherFullName($teacher) {
                 flex-direction: column;
                 align-items: stretch;
             }
-            .group-tool-panel .group-list {
+            .group-tool-panel .panel-header .class-filter {
                 justify-content: center;
+            }
+            .schedule-grid .cell-content .group-badge .group-tooltip {
+                min-width: 150px;
+                max-width: 200px;
+                right: -10px;
+                font-size: 0.65rem;
             }
         }
         
@@ -902,15 +1000,6 @@ function getTeacherFullName($teacher) {
             box-shadow: 0 4px 16px rgba(0,0,0,0.12);
             border: none;
             border-radius: 12px;
-        }
-        .toast-container .toast .toast-header {
-            border-bottom: none;
-            padding: 10px 14px;
-        }
-        .toast-container .toast .toast-body {
-            padding: 10px 14px;
-            padding-top: 0;
-            font-size: 0.95rem;
         }
         
         .drag-ghost {
@@ -1014,6 +1103,7 @@ function getTeacherFullName($teacher) {
             <a href="subjects.php" class="nav-link"><i class="bi bi-book"></i> Предметы</a>
             <a href="lesson_templates.php" class="nav-link"><i class="bi bi-clock"></i> Шаблоны уроков</a>
             <hr class="mx-3">
+            <a href="backup.php" class="nav-link"><i class="bi bi-archive"></i> Резервное копирование</a>
             <a href="reports.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Отчёты</a>
         </nav>
     </div>
@@ -1067,9 +1157,19 @@ function getTeacherFullName($teacher) {
                 <div class="panel-header">
                     <div class="title">
                         <i class="bi bi-people"></i> Инструмент групп
-                        <span class="text-muted small fw-normal ms-2">Выберите группу и перетащите на ячейку</span>
+                        <span class="text-muted small fw-normal ms-2">Перетащите группу или значок группы на ячейку</span>
                     </div>
-                    <div class="d-flex gap-2">
+                    <div class="d-flex gap-2 align-items-center flex-wrap">
+                        <div class="class-filter">
+                            <select class="form-select form-select-sm" id="groupClassFilter" style="width: 130px;">
+                                <option value="0">Все классы</option>
+                                <?php foreach ($classes as $class): ?>
+                                    <option value="<?= $class['id'] ?>">
+                                        <?= $class['class_number'] ?> класс
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
                         <div id="selectedGroupDisplay" style="display: none;">
                             <div class="selected-group">
                                 <span>Группа: <span class="group-name" id="selectedGroupName">-</span></span>
@@ -1083,17 +1183,10 @@ function getTeacherFullName($teacher) {
                         </button>
                     </div>
                 </div>
-                <div class="group-list" id="groupList">
-                    <?php if (empty($all_groups)): ?>
-                        <div class="no-groups">Нет созданных групп. Создайте группу в окне управления.</div>
-                    <?php else: ?>
-                        <?php foreach ($all_groups as $group): ?>
-                            <div class="group-item" onclick="selectGroupTool(<?= $group['id'] ?>, '<?= addslashes($group['name']) ?>')">
-                                <?= htmlspecialchars($group['name']) ?>
-                                <span class="badge bg-secondary"><?= $group['student_count'] ?? 0 ?></span>
-                            </div>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
+                <div class="group-list-container">
+                    <div class="group-list" id="groupList">
+                        <div class="no-groups">Выберите класс для загрузки групп</div>
+                    </div>
                 </div>
             </div>
 
@@ -1235,11 +1328,24 @@ function getTeacherFullName($teacher) {
                                                             <div class="small text-muted"><i class="bi bi-info-circle"></i> <?= htmlspecialchars($cell['additional_info']) ?></div>
                                                         <?php endif; ?>
                                                         <?php if ($cell['student_group_id'] && $cell['group_name']): ?>
-                                                            <div class="group-badge has-group" title="Группа: <?= htmlspecialchars($cell['group_name']) ?>">
+                                                            <div class="group-badge has-group" 
+                                                                 data-group-id="<?= $cell['student_group_id'] ?>"
+                                                                 data-group-name="<?= htmlspecialchars($cell['group_name']) ?>"
+                                                                 data-schedule-id="<?= $cell['id'] ?>"
+                                                                 title="Перетащите для копирования группы | Двойной клик для редактирования"
+                                                                 draggable="true"
+                                                                 onclick="event.stopPropagation();"
+                                                                 ondblclick="event.stopPropagation(); openEditGroupModal(this)"
+                                                                 ondragstart="event.stopPropagation(); onGroupDragStart(event, this)"
+                                                                 ondragend="event.stopPropagation(); onGroupDragEnd(event)">
                                                                 <i class="bi bi-people"></i> <?= htmlspecialchars($cell['group_name']) ?>
+                                                                <div class="group-tooltip" id="tooltip_<?= $cell['id'] ?>">
+                                                                    <div class="fw-bold"><?= htmlspecialchars($cell['group_name']) ?></div>
+                                                                    <div class="student-count mt-1">Загрузка...</div>
+                                                                </div>
                                                             </div>
                                                         <?php else: ?>
-                                                            <div class="group-badge" title="Группа не назначена">
+                                                            <div class="group-badge" title="Группа не назначена" onclick="event.stopPropagation();">
                                                                 <i class="bi bi-people"></i>
                                                             </div>
                                                         <?php endif; ?>
@@ -1248,7 +1354,7 @@ function getTeacherFullName($teacher) {
                                                         </div>
                                                     <?php else: ?>
                                                         <span class="empty"><i class="bi bi-plus-circle"></i> Назначить</span>
-                                                        <div class="group-badge" title="Группа не назначена">
+                                                        <div class="group-badge" title="Группа не назначена" onclick="event.stopPropagation();">
                                                             <i class="bi bi-people"></i>
                                                         </div>
                                                     <?php endif; ?>
@@ -1444,28 +1550,27 @@ function getTeacherFullName($teacher) {
                 <div class="modal-body">
                     <input type="hidden" id="gmCurrentGroupId" value="">
                     
-                    <!-- Существующие группы -->
+                    <div class="mb-3">
+                        <label class="form-label">Класс для группы</label>
+                        <select class="form-select" id="gmClassSelect">
+                            <option value="0">Выберите класс</option>
+                            <?php foreach ($classes as $class): ?>
+                                <option value="<?= $class['id'] ?>">
+                                    <?= $class['class_number'] ?> класс
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    
                     <div class="mb-3">
                         <label class="form-label">Существующие группы</label>
                         <div id="gmGroupsList">
-                            <?php if (empty($all_groups)): ?>
-                                <p class="text-muted small">Нет созданных групп</p>
-                            <?php else: ?>
-                                <div class="list-group">
-                                    <?php foreach ($all_groups as $group): ?>
-                                        <button class="list-group-item list-group-item-action" onclick="selectGroupManager(<?= $group['id'] ?>)">
-                                            <?= htmlspecialchars($group['name']) ?>
-                                            <span class="badge bg-secondary float-end"><?= $group['student_count'] ?? 0 ?> уч.</span>
-                                        </button>
-                                    <?php endforeach; ?>
-                                </div>
-                            <?php endif; ?>
+                            <p class="text-muted small">Выберите класс</p>
                         </div>
                     </div>
                     
                     <hr>
                     
-                    <!-- Создание новой группы -->
                     <div class="mb-3">
                         <label class="form-label fw-bold">Создать новую группу</label>
                         <div class="row g-2">
@@ -1474,7 +1579,7 @@ function getTeacherFullName($teacher) {
                             </div>
                             <div class="col-md-4">
                                 <select class="form-select" id="gmFilterClass">
-                                    <option value="0">Все классы</option>
+                                    <option value="0">Все ученики</option>
                                     <?php foreach ($classes as $class): ?>
                                         <option value="<?= $class['id'] ?>">
                                             <?= $class['class_number'] ?> класс
@@ -1490,7 +1595,6 @@ function getTeacherFullName($teacher) {
                         </div>
                     </div>
                     
-                    <!-- Список учеников -->
                     <div class="mb-3">
                         <label class="form-label">Выберите учеников для группы</label>
                         <div class="student-list" id="gmStudentList">
@@ -1499,7 +1603,6 @@ function getTeacherFullName($teacher) {
                         <small class="text-muted">Выберите учеников для добавления в группу</small>
                     </div>
                     
-                    <!-- Ученики в группе -->
                     <div class="mb-3">
                         <label class="form-label">Ученики в группе</label>
                         <div class="group-students-list" id="gmGroupStudentsList">
@@ -1512,6 +1615,85 @@ function getTeacherFullName($teacher) {
                     <button type="button" class="btn btn-danger" id="gmDeleteGroupBtn">
                         <i class="bi bi-trash"></i> Удалить группу
                     </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- Modal: Редактировать группу (из ячейки) -->
+    <!-- ============================================ -->
+    <div class="modal fade edit-group-modal" id="editGroupModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-people text-primary"></i> Редактировать группу</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="editGroupId" value="">
+                    <input type="hidden" id="editGroupScheduleId" value="">
+                    <input type="hidden" id="editGroupClassId" value="">
+                    
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="mb-0" id="editGroupNameDisplay">Группа</h6>
+                                <small class="text-muted" id="editGroupClassDisplay">Класс: -</small>
+                            </div>
+                            <div>
+                                <span class="badge bg-secondary" id="editGroupStudentCount">0 учеников</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <hr>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Выберите учеников для группы</label>
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-6">
+                                <select class="form-select" id="editGroupFilterClass">
+                                    <option value="0">Все классы</option>
+                                    <?php foreach ($classes as $class): ?>
+                                        <option value="<?= $class['id'] ?>">
+                                            <?= $class['class_number'] ?> класс
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <button class="btn btn-primary btn-sm w-100" id="editGroupUpdateBtn">
+                                    <i class="bi bi-save"></i> Сохранить состав
+                                </button>
+                            </div>
+                        </div>
+                        <div class="student-list" id="editGroupStudentList">
+                            <p class="text-muted small">Загрузка учеников...</p>
+                        </div>
+                        <small class="text-muted">Выберите учеников для добавления в группу</small>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Ученики в группе</label>
+                        <div class="current-students-list" id="editGroupCurrentStudents">
+                            <p class="text-muted small">Загрузка...</p>
+                        </div>
+                    </div>
+                    
+                    <hr>
+                    
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-danger" id="editGroupRemoveFromCell">
+                            <i class="bi bi-x-circle"></i> Удалить группу из ячейки
+                        </button>
+                        <button class="btn btn-danger" id="editGroupDeleteBtn">
+                            <i class="bi bi-trash"></i> Удалить группу полностью
+                        </button>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
                 </div>
             </div>
         </div>
@@ -1732,6 +1914,54 @@ function getTeacherFullName($teacher) {
             let selectedGroupId = null;
             let selectedGroupName = null;
 
+            function loadGroupsForTool(classId) {
+                const container = document.getElementById('groupList');
+                const formData = new FormData();
+                formData.append('action', 'get_groups_by_class');
+                formData.append('class_id', classId);
+                
+                ajaxRequest(formData, function(result) {
+                    if (result.success && result.data) {
+                        if (result.data.length === 0) {
+                            container.innerHTML = '<div class="no-groups">Нет групп для этого класса</div>';
+                            return;
+                        }
+                        let html = '';
+                        result.data.forEach(function(group) {
+                            const active = selectedGroupId == group.id ? 'active' : '';
+                            html += `
+                                <div class="group-item ${active}" 
+                                     draggable="true"
+                                     data-group-id="${group.id}"
+                                     data-group-name="${group.name}"
+                                     onclick="selectGroupTool(${group.id}, '${group.name}')">
+                                    ${group.name}
+                                    <span class="badge bg-secondary">${group.student_count || 0}</span>
+                                </div>
+                            `;
+                        });
+                        container.innerHTML = html;
+                        
+                        document.querySelectorAll('.group-item[draggable="true"]').forEach(function(el) {
+                            el.addEventListener('dragstart', function(e) {
+                                const groupId = this.getAttribute('data-group-id');
+                                const groupName = this.getAttribute('data-group-name');
+                                e.dataTransfer.setData('text/plain', JSON.stringify({
+                                    type: 'group',
+                                    id: groupId,
+                                    name: groupName
+                                }));
+                                e.dataTransfer.effectAllowed = 'copy';
+                                this.style.opacity = '0.5';
+                            });
+                            el.addEventListener('dragend', function(e) {
+                                this.style.opacity = '1';
+                            });
+                        });
+                    }
+                });
+            }
+
             window.selectGroupTool = function(groupId, groupName) {
                 selectedGroupId = groupId;
                 selectedGroupName = groupName;
@@ -1748,8 +1978,6 @@ function getTeacherFullName($teacher) {
                         el.classList.add('active');
                     }
                 });
-                
-                showToast('Выбрана группа: ' + groupName, 'info');
             };
 
             document.getElementById('clearSelectedGroup').addEventListener('click', function() {
@@ -1762,10 +1990,46 @@ function getTeacherFullName($teacher) {
                 });
             });
 
+            document.getElementById('groupClassFilter').addEventListener('change', function() {
+                const classId = this.value;
+                loadGroupsForTool(classId);
+            });
+
             // ============ Group Manager Modal ============
             const groupManagerModal = new bootstrap.Modal(document.getElementById('groupManagerModal'));
             let gmSelectedGroupId = null;
             let gmSelectedStudents = [];
+
+            function loadGroupsForManager(classId) {
+                const container = document.getElementById('gmGroupsList');
+                if (!classId || classId === '0') {
+                    container.innerHTML = '<p class="text-muted small">Выберите класс</p>';
+                    return;
+                }
+                
+                const formData = new FormData();
+                formData.append('action', 'get_groups_by_class');
+                formData.append('class_id', classId);
+                
+                ajaxRequest(formData, function(result) {
+                    if (result.success && result.data) {
+                        if (result.data.length === 0) {
+                            container.innerHTML = '<p class="text-muted small">Нет групп для этого класса</p>';
+                            return;
+                        }
+                        let html = '<div class="list-group">';
+                        result.data.forEach(function(group) {
+                            const active = gmSelectedGroupId == group.id ? 'active' : '';
+                            html += '<button class="list-group-item list-group-item-action ' + active + '" onclick="selectGroupManager(' + group.id + ')">';
+                            html += group.name;
+                            html += ' <span class="badge bg-secondary float-end">' + (group.student_count || 0) + ' уч.</span>';
+                            html += '</button>';
+                        });
+                        html += '</div>';
+                        container.innerHTML = html;
+                    }
+                });
+            }
 
             window.selectGroupManager = function(groupId) {
                 gmSelectedGroupId = groupId;
@@ -1809,7 +2073,6 @@ function getTeacherFullName($teacher) {
                 });
             }
 
-            // Загрузка учеников для создания группы
             document.getElementById('gmFilterClass').addEventListener('change', function() {
                 const classId = this.value;
                 const container = document.getElementById('gmStudentList');
@@ -1860,12 +2123,16 @@ function getTeacherFullName($teacher) {
                 });
             });
 
-            // Создание группы
             document.getElementById('gmCreateGroupBtn').addEventListener('click', function() {
                 const name = document.getElementById('gmNewGroupName').value.trim();
+                const classId = document.getElementById('gmClassSelect').value;
                 
                 if (!name) {
                     showToast('Введите название группы', 'warning');
+                    return;
+                }
+                if (!classId || classId === '0') {
+                    showToast('Выберите класс для группы', 'warning');
                     return;
                 }
                 
@@ -1882,6 +2149,7 @@ function getTeacherFullName($teacher) {
                 const formData = new FormData();
                 formData.append('action', 'create_group');
                 formData.append('group_name', name);
+                formData.append('class_id', classId);
                 formData.append('students', JSON.stringify(selected));
                 
                 ajaxRequest(formData, function(result) {
@@ -1892,74 +2160,31 @@ function getTeacherFullName($teacher) {
                         });
                         gmSelectedStudents = [];
                         
-                        // Обновляем список групп
-                        loadAllGroups();
-                        // Обновляем панель инструментов
-                        loadGroupsForTool();
-                        // Обновляем список в модальном окне
-                        refreshGroupList();
+                        const currentClass = document.getElementById('gmClassSelect').value;
+                        loadGroupsForManager(currentClass);
+                        
+                        const toolClass = document.getElementById('groupClassFilter').value;
+                        loadGroupsForTool(toolClass);
                         
                         showToast('Группа "' + name + '" создана', 'success');
                     }
                 });
             });
 
-            function refreshGroupList() {
-                const formData = new FormData();
-                formData.append('action', 'get_all_groups');
+            document.getElementById('gmClassSelect').addEventListener('change', function() {
+                const classId = this.value;
+                gmSelectedGroupId = null;
+                document.getElementById('gmCurrentGroupId').value = '';
+                document.getElementById('gmGroupStudentsList').innerHTML = '<p class="text-muted small">Нет учеников</p>';
+                loadGroupsForManager(classId);
                 
-                ajaxRequest(formData, function(result) {
-                    if (result.success && result.data) {
-                        const container = document.getElementById('gmGroupsList');
-                        if (result.data.length === 0) {
-                            container.innerHTML = '<p class="text-muted small">Нет созданных групп</p>';
-                            return;
-                        }
-                        let html = '<div class="list-group">';
-                        result.data.forEach(function(group) {
-                            html += '<button class="list-group-item list-group-item-action" onclick="selectGroupManager(' + group.id + ')">';
-                            html += group.name;
-                            html += ' <span class="badge bg-secondary float-end">' + (group.student_count || 0) + ' уч.</span>';
-                            html += '</button>';
-                        });
-                        html += '</div>';
-                        container.innerHTML = html;
-                    }
-                });
-            }
+                const filterClass = document.getElementById('gmFilterClass');
+                if (classId !== '0') {
+                    filterClass.value = classId;
+                    filterClass.dispatchEvent(new Event('change'));
+                }
+            });
 
-            function loadAllGroups() {
-                // Обновляем список в модальном окне
-                refreshGroupList();
-            }
-
-            function loadGroupsForTool() {
-                const formData = new FormData();
-                formData.append('action', 'get_all_groups');
-                
-                ajaxRequest(formData, function(result) {
-                    if (result.success && result.data) {
-                        const container = document.getElementById('groupList');
-                        if (result.data.length === 0) {
-                            container.innerHTML = '<div class="no-groups">Нет созданных групп. Создайте группу в окне управления.</div>';
-                            return;
-                        }
-                        let html = '';
-                        result.data.forEach(function(group) {
-                            const active = selectedGroupId == group.id ? 'active' : '';
-                            html += `
-                                <div class="group-item ${active}" onclick="selectGroupTool(${group.id}, '${group.name}')">
-                                    ${group.name}
-                                    <span class="badge bg-secondary">${group.student_count || 0}</span>
-                                </div>
-                            `;
-                        });
-                        container.innerHTML = html;
-                    }
-                });
-            }
-
-            // Удаление группы
             document.getElementById('gmDeleteGroupBtn').addEventListener('click', function() {
                 const groupId = document.getElementById('gmCurrentGroupId').value;
                 if (!groupId) {
@@ -1975,16 +2200,19 @@ function getTeacherFullName($teacher) {
                 
                 ajaxRequest(formData, function(result) {
                     if (result.success) {
-                        // Если выбранная группа была удалена, сбрасываем выбор
                         if (selectedGroupId == groupId) {
                             selectedGroupId = null;
                             selectedGroupName = null;
                             document.getElementById('selectedGroupDisplay').style.display = 'none';
                             document.getElementById('groupToolPanel').classList.remove('active');
                         }
-                        // Обновляем списки
-                        loadGroupsForTool();
-                        refreshGroupList();
+                        
+                        const currentClass = document.getElementById('gmClassSelect').value;
+                        loadGroupsForManager(currentClass);
+                        
+                        const toolClass = document.getElementById('groupClassFilter').value;
+                        loadGroupsForTool(toolClass);
+                        
                         document.getElementById('gmCurrentGroupId').value = '';
                         document.getElementById('gmGroupStudentsList').innerHTML = '<p class="text-muted small">Нет учеников</p>';
                         showToast('Группа удалена', 'success');
@@ -1997,10 +2225,15 @@ function getTeacherFullName($teacher) {
                 const cell = e.target.closest('.cell-content');
                 if (!cell) return;
                 
-                if (selectedGroupId) {
-                    e.preventDefault();
-                    e.dataTransfer.dropEffect = 'copy';
-                    cell.classList.add('drag-over');
+                try {
+                    const data = JSON.parse(e.dataTransfer.getData('text/plain'));
+                    if (data && (data.type === 'group' || data.type === 'group_from_cell')) {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'copy';
+                        cell.classList.add('drag-over');
+                    }
+                } catch (err) {
+                    // Игнорируем
                 }
             });
 
@@ -2016,30 +2249,77 @@ function getTeacherFullName($teacher) {
                 if (!cell) return;
                 cell.classList.remove('drag-over');
                 
-                if (selectedGroupId) {
-                    e.preventDefault();
-                    const scheduleId = cell.getAttribute('data-schedule-id');
-                    if (!scheduleId) {
-                        showToast('Сначала создайте ячейку (нажмите на неё)', 'warning');
-                        return;
-                    }
-                    
-                    const formData = new FormData();
-                    formData.append('action', 'assign_group_to_cell');
-                    formData.append('schedule_id', scheduleId);
-                    formData.append('group_id', selectedGroupId);
-                    
-                    cell.classList.add('cell-updating');
-                    
-                    ajaxRequest(formData, function(result) {
-                        if (result.success && result.data) {
-                            updateCellDisplay(cell, result.data);
-                            showToast('Группа "' + selectedGroupName + '" назначена на ячейку', 'success');
+                try {
+                    const data = JSON.parse(e.dataTransfer.getData('text/plain'));
+                    if (data && (data.type === 'group' || data.type === 'group_from_cell')) {
+                        e.preventDefault();
+                        
+                        // Получаем schedule_id из атрибута ячейки
+                        const scheduleId = cell.getAttribute('data-schedule-id');
+                        if (!scheduleId) {
+                            showToast('Сначала создайте ячейку (нажмите на неё)', 'warning');
+                            return;
                         }
-                        cell.classList.remove('cell-updating');
-                    });
+                        
+                        const formData = new FormData();
+                        formData.append('action', 'assign_group_to_cell');
+                        formData.append('schedule_id', scheduleId);
+                        formData.append('group_id', data.id);
+                        
+                        cell.classList.add('cell-updating');
+                        
+                        ajaxRequest(formData, function(result) {
+                            if (result.success && result.data) {
+                                updateCellDisplay(cell, result.data);
+                                showToast('Группа "' + data.name + '" назначена на ячейку', 'success');
+                            } else {
+                                showToast(result.message || 'Ошибка назначения группы', 'danger');
+                            }
+                            cell.classList.remove('cell-updating');
+                        });
+                    }
+                } catch (err) {
+                    // Игнорируем
                 }
             });
+
+            // ============ Drag and Drop для значков групп ============
+            window.onGroupDragStart = function(e, element) {
+                const groupId = element.getAttribute('data-group-id');
+                const groupName = element.getAttribute('data-group-name');
+                
+                e.dataTransfer.setData('text/plain', JSON.stringify({
+                    type: 'group_from_cell',
+                    id: groupId,
+                    name: groupName
+                }));
+                e.dataTransfer.effectAllowed = 'copy';
+                
+                // Создаём ghost элемент
+                const ghost = document.createElement('div');
+                ghost.className = 'drag-ghost';
+                ghost.innerHTML = '<div><i class="bi bi-people"></i> ' + groupName + '</div>';
+                ghost.style.position = 'fixed';
+                ghost.style.pointerEvents = 'none';
+                ghost.style.zIndex = '9999';
+                ghost.style.left = (e.clientX + 15) + 'px';
+                ghost.style.top = (e.clientY + 15) + 'px';
+                document.body.appendChild(ghost);
+                
+                e.dataTransfer.setDragImage(ghost, 0, 0);
+                
+                setTimeout(function() {
+                    if (ghost.parentNode) {
+                        ghost.remove();
+                    }
+                }, 100);
+            };
+
+            window.onGroupDragEnd = function(e) {
+                document.querySelectorAll('.cell-content.drag-over').forEach(function(el) {
+                    el.classList.remove('drag-over');
+                });
+            };
 
             // ============ Edit Cell Modal ============
             const editModal = document.getElementById('editCellModal');
@@ -2050,6 +2330,15 @@ function getTeacherFullName($teacher) {
             let lastRoomId = '';
 
             window.openEditModal = function(element) {
+                if (element.tagName !== 'DIV' || !element.classList.contains('cell-content')) {
+                    const parent = element.closest('.cell-content');
+                    if (parent) {
+                        element = parent;
+                    } else {
+                        return;
+                    }
+                }
+                
                 currentCell = element;
                 currentScheduleId = element.getAttribute('data-schedule-id');
                 
@@ -2109,7 +2398,6 @@ function getTeacherFullName($teacher) {
                 lastRoomId = roomId || '';
             }
 
-            // ============ Update Cell ============
             document.getElementById('editCellForm').addEventListener('submit', function(e) {
                 e.preventDefault();
                 
@@ -2142,6 +2430,8 @@ function getTeacherFullName($teacher) {
             function updateCellDisplay(cell, data) {
                 if (!cell) return;
                 
+                const hasGroup = data.student_group_id && data.group_name;
+                cell.setAttribute('data-schedule-id', data.id || '');
                 cell.setAttribute('data-teacher-id', data.teacher_id || '');
                 cell.setAttribute('data-subject-id', data.subject_id || '');
                 cell.setAttribute('data-room-id', data.room_id || '');
@@ -2168,12 +2458,28 @@ function getTeacherFullName($teacher) {
                         html += '<div class="small text-muted"><i class="bi bi-info-circle"></i> ' + escapeHtml(data.additional_info) + '</div>';
                     }
                     
-                    if (data.student_group_id && data.group_name) {
-                        html += '<div class="group-badge has-group" title="Группа: ' + escapeHtml(data.group_name) + '">';
-                        html += '<i class="bi bi-people"></i> ' + escapeHtml(data.group_name);
-                        html += '</div>';
+                    if (hasGroup) {
+                        html += `
+                            <div class="group-badge has-group" 
+                                 data-group-id="${data.student_group_id}"
+                                 data-group-name="${escapeHtml(data.group_name)}"
+                                 data-schedule-id="${data.id}"
+                                 title="Перетащите для копирования группы | Двойной клик для редактирования"
+                                 draggable="true"
+                                 onclick="event.stopPropagation();"
+                                 ondblclick="event.stopPropagation(); openEditGroupModal(this)"
+                                 ondragstart="event.stopPropagation(); onGroupDragStart(event, this)"
+                                 ondragend="event.stopPropagation(); onGroupDragEnd(event)">
+                                <i class="bi bi-people"></i> ${escapeHtml(data.group_name)}
+                                <div class="group-tooltip" id="tooltip_${data.id}">
+                                    <div class="fw-bold">${escapeHtml(data.group_name)}</div>
+                                    <div class="student-count mt-1">Загрузка...</div>
+                                </div>
+                            </div>
+                        `;
+                        loadGroupTooltip(data.id, data.student_group_id);
                     } else {
-                        html += '<div class="group-badge" title="Группа не назначена">';
+                        html += '<div class="group-badge" title="Группа не назначена" onclick="event.stopPropagation();">';
                         html += '<i class="bi bi-people"></i>';
                         html += '</div>';
                     }
@@ -2185,10 +2491,40 @@ function getTeacherFullName($teacher) {
                     cell.innerHTML = html;
                 } else {
                     cell.innerHTML = '<span class="empty"><i class="bi bi-plus-circle"></i> Назначить</span>' +
-                                    '<div class="group-badge" title="Группа не назначена">' +
+                                    '<div class="group-badge" title="Группа не назначена" onclick="event.stopPropagation();">' +
                                     '<i class="bi bi-people"></i>' +
                                     '</div>';
                 }
+            }
+
+            function loadGroupTooltip(scheduleId, groupId) {
+                const tooltip = document.getElementById('tooltip_' + scheduleId);
+                if (!tooltip) return;
+                
+                const formData = new FormData();
+                formData.append('action', 'get_group_data');
+                formData.append('group_id', groupId);
+                
+                ajaxRequest(formData, function(result) {
+                    if (result.success && result.data) {
+                        const group = result.data.group;
+                        const students = result.data.students || [];
+                        
+                        let html = '<div class="fw-bold">' + escapeHtml(group.name) + '</div>';
+                        html += '<div class="student-count mt-1">' + students.length + ' учеников</div>';
+                        if (students.length > 0) {
+                            html += '<div class="mt-1">';
+                            students.slice(0, 5).forEach(function(s) {
+                                html += '<div class="student-item">' + escapeHtml(s.last_name + ' ' + s.first_name) + '</div>';
+                            });
+                            if (students.length > 5) {
+                                html += '<div class="text-muted small">и ещё ' + (students.length - 5) + '...</div>';
+                            }
+                            html += '</div>';
+                        }
+                        tooltip.innerHTML = html;
+                    }
+                });
             }
 
             function escapeHtml(text) {
@@ -2198,7 +2534,6 @@ function getTeacherFullName($teacher) {
                 return div.innerHTML;
             }
 
-            // ============ Clear Cell ============
             document.getElementById('clearCellBtn')?.addEventListener('click', function() {
                 if (!confirm('Очистить ячейку?')) return;
                 
@@ -2441,6 +2776,246 @@ function getTeacherFullName($teacher) {
                 });
             }
 
+            // ============ Edit Group Modal ============
+            const editGroupModal = new bootstrap.Modal(document.getElementById('editGroupModal'));
+            let editGroupId = null;
+            let editGroupScheduleId = null;
+            let editGroupSelectedStudents = [];
+
+            window.openEditGroupModal = function(element) {
+                const groupId = element.getAttribute('data-group-id');
+                const scheduleId = element.getAttribute('data-schedule-id');
+                const groupName = element.getAttribute('data-group-name');
+                
+                editGroupId = groupId;
+                editGroupScheduleId = scheduleId;
+                
+                document.getElementById('editGroupId').value = groupId;
+                document.getElementById('editGroupScheduleId').value = scheduleId;
+                document.getElementById('editGroupNameDisplay').textContent = groupName;
+                
+                loadEditGroupData(groupId);
+                
+                editGroupModal.show();
+            };
+
+            function loadEditGroupData(groupId) {
+                const formData = new FormData();
+                formData.append('action', 'get_group_data');
+                formData.append('group_id', groupId);
+                
+                ajaxRequest(formData, function(result) {
+                    if (result.success && result.data) {
+                        const group = result.data.group;
+                        const students = result.data.students || [];
+                        
+                        document.getElementById('editGroupNameDisplay').textContent = group.name;
+                        document.getElementById('editGroupClassDisplay').textContent = 'Класс: ' + (group.class_id || '-');
+                        document.getElementById('editGroupStudentCount').textContent = students.length + ' учеников';
+                        document.getElementById('editGroupClassId').value = group.class_id || 0;
+                        
+                        const container = document.getElementById('editGroupCurrentStudents');
+                        if (students.length === 0) {
+                            container.innerHTML = '<p class="text-muted small">Нет учеников в группе</p>';
+                        } else {
+                            let html = '<ul class="list-group">';
+                            students.forEach(function(s) {
+                                html += '<li class="list-group-item d-flex justify-content-between align-items-center">';
+                                html += s.last_name + ' ' + s.first_name;
+                                if (s.patronymic) html += ' ' + s.patronymic;
+                                html += ' <span class="badge bg-secondary">' + s.class_number + ' кл.</span>';
+                                html += '</li>';
+                            });
+                            html += '</ul>';
+                            container.innerHTML = html;
+                        }
+                        
+                        const classId = group.class_id || 0;
+                        document.getElementById('editGroupFilterClass').value = classId;
+                        loadEditGroupStudents(classId);
+                    }
+                });
+            }
+
+            function loadEditGroupStudents(classId) {
+                const container = document.getElementById('editGroupStudentList');
+                const formData = new FormData();
+                formData.append('action', 'get_students_for_group');
+                formData.append('class_id', classId || 0);
+                
+                ajaxRequest(formData, function(result) {
+                    if (result.success && result.data) {
+                        if (result.data.length === 0) {
+                            container.innerHTML = '<p class="text-muted small">Нет учеников</p>';
+                            return;
+                        }
+                        
+                        const currentStudents = [];
+                        document.querySelectorAll('#editGroupCurrentStudents .list-group-item').forEach(function(el) {
+                            const text = el.textContent.trim();
+                            const nameParts = text.split(' кл.');
+                            if (nameParts.length > 0) {
+                                currentStudents.push(nameParts[0].trim());
+                            }
+                        });
+                        
+                        let html = '';
+                        result.data.forEach(function(student) {
+                            const fullName = student.last_name + ' ' + student.first_name + (student.patronymic ? ' ' + student.patronymic : '');
+                            const checked = currentStudents.some(function(name) {
+                                return name === fullName;
+                            }) ? 'checked' : '';
+                            html += '<div class="form-check">';
+                            html += '<input class="form-check-input edit-group-student-checkbox" type="checkbox" value="' + student.id + '" id="edit_student_' + student.id + '" ' + checked + '>';
+                            html += '<label class="form-check-label" for="edit_student_' + student.id + '">';
+                            html += fullName;
+                            html += ' <span class="badge bg-secondary">' + student.class_number + ' кл.</span>';
+                            html += '</label>';
+                            html += '</div>';
+                        });
+                        container.innerHTML = html;
+                        
+                        document.querySelectorAll('.edit-group-student-checkbox').forEach(function(cb) {
+                            cb.addEventListener('change', function() {
+                                if (this.checked) {
+                                    if (!editGroupSelectedStudents.includes(parseInt(this.value))) {
+                                        editGroupSelectedStudents.push(parseInt(this.value));
+                                    }
+                                } else {
+                                    editGroupSelectedStudents = editGroupSelectedStudents.filter(function(id) {
+                                        return id != parseInt(this.value);
+                                    }.bind(this));
+                                }
+                            });
+                        });
+                        
+                        document.querySelectorAll('.edit-group-student-checkbox:checked').forEach(function(cb) {
+                            if (!editGroupSelectedStudents.includes(parseInt(cb.value))) {
+                                editGroupSelectedStudents.push(parseInt(cb.value));
+                            }
+                        });
+                    }
+                });
+            }
+
+            document.getElementById('editGroupUpdateBtn').addEventListener('click', function() {
+                const groupId = document.getElementById('editGroupId').value;
+                if (!groupId) {
+                    showToast('Ошибка: ID группы не найден', 'danger');
+                    return;
+                }
+                
+                const selected = [];
+                document.querySelectorAll('.edit-group-student-checkbox:checked').forEach(function(cb) {
+                    selected.push(cb.value);
+                });
+                
+                if (selected.length === 0) {
+                    showToast('Выберите хотя бы одного ученика', 'warning');
+                    return;
+                }
+                
+                const formData = new FormData();
+                formData.append('action', 'update_group_students');
+                formData.append('group_id', groupId);
+                formData.append('students', JSON.stringify(selected));
+                
+                ajaxRequest(formData, function(result) {
+                    if (result.success) {
+                        loadEditGroupData(groupId);
+                        document.querySelectorAll('.group-badge.has-group[data-group-id="' + groupId + '"]').forEach(function(el) {
+                            const scheduleId = el.getAttribute('data-schedule-id');
+                            if (scheduleId) {
+                                loadGroupTooltip(scheduleId, groupId);
+                            }
+                        });
+                        showToast('Состав группы обновлён', 'success');
+                    }
+                });
+            });
+
+            document.getElementById('editGroupRemoveFromCell').addEventListener('click', function() {
+                const scheduleId = document.getElementById('editGroupScheduleId').value;
+                if (!scheduleId) {
+                    showToast('Ошибка: ID ячейки не найден', 'danger');
+                    return;
+                }
+                
+                if (!confirm('Удалить группу из этой ячейки?')) return;
+                
+                const formData = new FormData();
+                formData.append('action', 'assign_group_to_cell');
+                formData.append('schedule_id', scheduleId);
+                formData.append('group_id', '');
+                
+                const cell = document.querySelector('.cell-content[data-schedule-id="' + scheduleId + '"]');
+                if (cell) cell.classList.add('cell-updating');
+                
+                ajaxRequest(formData, function(result) {
+                    if (result.success && result.data) {
+                        if (cell) {
+                            updateCellDisplay(cell, result.data);
+                        }
+                        editGroupModal.hide();
+                        showToast('Группа удалена из ячейки', 'success');
+                    }
+                    if (cell) cell.classList.remove('cell-updating');
+                });
+            });
+
+            document.getElementById('editGroupDeleteBtn').addEventListener('click', function() {
+                const groupId = document.getElementById('editGroupId').value;
+                if (!groupId) {
+                    showToast('Ошибка: ID группы не найден', 'danger');
+                    return;
+                }
+                
+                if (!confirm('Удалить группу полностью? Это действие нельзя отменить.')) return;
+                
+                const formData = new FormData();
+                formData.append('action', 'delete_group');
+                formData.append('group_id', groupId);
+                
+                ajaxRequest(formData, function(result) {
+                    if (result.success) {
+                        document.querySelectorAll('.cell-content[data-group-id="' + groupId + '"]').forEach(function(cell) {
+                            const scheduleId = cell.getAttribute('data-schedule-id');
+                            if (scheduleId) {
+                                cell.setAttribute('data-group-id', '');
+                                cell.setAttribute('data-group-name', '');
+                                const groupBadge = cell.querySelector('.group-badge.has-group');
+                                if (groupBadge) {
+                                    groupBadge.className = 'group-badge';
+                                    groupBadge.innerHTML = '<i class="bi bi-people"></i>';
+                                    groupBadge.removeAttribute('data-group-id');
+                                    groupBadge.removeAttribute('data-group-name');
+                                    groupBadge.removeAttribute('data-schedule-id');
+                                    groupBadge.removeAttribute('ondblclick');
+                                    groupBadge.removeAttribute('draggable');
+                                    groupBadge.title = 'Группа не назначена';
+                                    const tooltip = groupBadge.querySelector('.group-tooltip');
+                                    if (tooltip) tooltip.remove();
+                                }
+                            }
+                        });
+                        
+                        const toolClass = document.getElementById('groupClassFilter').value;
+                        loadGroupsForTool(toolClass);
+                        
+                        const managerClass = document.getElementById('gmClassSelect').value;
+                        loadGroupsForManager(managerClass);
+                        
+                        editGroupModal.hide();
+                        showToast('Группа удалена', 'success');
+                    }
+                });
+            });
+
+            document.getElementById('editGroupFilterClass').addEventListener('change', function() {
+                const classId = this.value;
+                loadEditGroupStudents(classId);
+            });
+
             // ============ Auto-submit filter ============
             document.getElementById('filterClass')?.addEventListener('change', function() {
                 this.closest('form').submit();
@@ -2451,12 +3026,15 @@ function getTeacherFullName($teacher) {
 
             // ============ Initial load ============
             document.addEventListener('DOMContentLoaded', function() {
-                // Группы уже загружены на сервере и отображены в панели
-                // Подгружаем списки в модальное окно
-                refreshGroupList();
+                const initialClass = document.getElementById('groupClassFilter').value;
+                if (initialClass && initialClass !== '0') {
+                    loadGroupsForTool(initialClass);
+                }
                 
-                // Если есть выбранная группа на сервере (из сессии) - восстанавливаем
-                // В данном случае просто загружаем группы
+                const gmClass = document.getElementById('gmClassSelect');
+                if (gmClass.value && gmClass.value !== '0') {
+                    loadGroupsForManager(gmClass.value);
+                }
             });
 
         })();
