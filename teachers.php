@@ -16,6 +16,19 @@ $error = '';
 $action = $_GET['action'] ?? 'list';
 
 // ============================================
+// Параметры поиска и фильтрации
+// ============================================
+$search = isset($_GET['search']) ? trim($_GET['search']) : '';
+$filterSubject = isset($_GET['filter_subject']) ? intval($_GET['filter_subject']) : 0;
+$sort = isset($_GET['sort']) ? $_GET['sort'] : 'last_name';
+$order = isset($_GET['order']) && $_GET['order'] === 'desc' ? 'DESC' : 'ASC';
+
+$allowedSortFields = ['last_name', 'first_name', 'id'];
+if (!in_array($sort, $allowedSortFields)) {
+    $sort = 'last_name';
+}
+
+// ============================================
 // Обработка действий
 // ============================================
 
@@ -33,7 +46,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $error = 'Фамилия и имя обязательны для заполнения';
         } else {
             try {
-                // Вставляем учителя
                 $teacherId = $db->insert('teachers', [
                     'last_name' => $last_name,
                     'first_name' => $first_name,
@@ -42,7 +54,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     'info' => $info ? json_encode(['additional' => $info]) : null
                 ]);
                 
-                // Добавляем предметы
                 if (!empty($subjects)) {
                     foreach ($subjects as $subjectId) {
                         $db->insert('teacher_subjects', [
@@ -71,7 +82,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         
         if ($id > 0 && !empty($last_name) && !empty($first_name)) {
             try {
-                // Обновляем учителя
                 $db->update('teachers', [
                     'last_name' => $last_name,
                     'first_name' => $first_name,
@@ -80,7 +90,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     'info' => $info ? json_encode(['additional' => $info]) : null
                 ], 'id = :id', ['id' => $id]);
                 
-                // Обновляем предметы
                 $db->delete('teacher_subjects', 'teacher_id = :id', ['id' => $id]);
                 if (!empty($subjects)) {
                     foreach ($subjects as $subjectId) {
@@ -104,9 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     elseif ($_POST['action'] === 'delete' && isset($_POST['id'])) {
         $id = intval($_POST['id']);
         try {
-            // Сначала удаляем связи с предметами
             $db->delete('teacher_subjects', 'teacher_id = :id', ['id' => $id]);
-            // Затем удаляем учителя
             $db->delete('teachers', 'id = :id', ['id' => $id]);
             $message = 'Учитель удалён';
         } catch (PDOException $e) {
@@ -118,9 +125,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
     }
     
-    // Массовое удаление
+    // Массовое удаление (ИСПРАВЛЕНО)
     elseif ($_POST['action'] === 'delete_multiple' && isset($_POST['ids'])) {
-        $ids = array_map('intval', $_POST['ids']);
+        // ids приходит как строка с запятыми, разделяем
+        $idsString = $_POST['ids'] ?? '';
+        $ids = array_map('intval', explode(',', $idsString));
+        $ids = array_filter($ids, function($id) { return $id > 0; });
+        
         if (!empty($ids)) {
             $placeholders = implode(',', array_fill(0, count($ids), '?'));
             try {
@@ -134,6 +145,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             } catch (PDOException $e) {
                 $error = 'Ошибка удаления: ' . $e->getMessage();
             }
+        } else {
+            $error = 'Не выбраны учителя для удаления';
         }
     }
     
@@ -155,19 +168,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $skipped = 0;
                 $errors = [];
                 
-                // Читаем заголовок
                 $header = fgetcsv($handle, 1000, $delimiter);
-                $hasHeader = $header && strpos(strtolower(implode('', $header)), 'фамилия') !== false;
+                $hasHeader = $header && (strpos(strtolower(implode('', $header)), 'фамилия') !== false);
                 
                 if ($hasHeader) {
-                    // Используем заголовок для определения колонок
                     $columns = array_map('strtolower', $header);
                 } else {
-                    // Без заголовка - предполагаем стандартный порядок
                     $columns = ['last_name', 'first_name', 'patronymic', 'subjects', 'main_room'];
-                    // Возвращаемся к началу
                     rewind($handle);
-                    fgetcsv($handle, 1000, $delimiter); // пропускаем первую строку
+                    fgetcsv($handle, 1000, $delimiter);
                 }
                 
                 while (($data = fgetcsv($handle, 1000, $delimiter)) !== false) {
@@ -175,7 +184,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         continue;
                     }
                     
-                    // Создаём ассоциативный массив
                     $row = [];
                     foreach ($columns as $index => $col) {
                         $row[$col] = trim($data[$index] ?? '');
@@ -193,7 +201,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     }
                     
                     try {
-                        // Проверяем, существует ли уже
                         $exists = $db->fetchOne(
                             "SELECT id FROM teachers WHERE last_name = :last_name AND first_name = :first_name",
                             ['last_name' => $last_name, 'first_name' => $first_name]
@@ -204,7 +211,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                             continue;
                         }
                         
-                        // Находим кабинет
                         $roomId = null;
                         if (!empty($main_room)) {
                             $room = $db->fetchOne("SELECT id FROM rooms WHERE name = :name", ['name' => $main_room]);
@@ -213,7 +219,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                             }
                         }
                         
-                        // Вставляем учителя
                         $teacherId = $db->insert('teachers', [
                             'last_name' => $last_name,
                             'first_name' => $first_name,
@@ -222,7 +227,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                             'info' => null
                         ]);
                         
-                        // Добавляем предметы
                         if (!empty($subjectsStr)) {
                             $subjectNames = array_map('trim', explode(',', $subjectsStr));
                             foreach ($subjectNames as $subjectName) {
@@ -303,24 +307,43 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
 }
 
 // ============================================
-// Получение данных
+// Получение данных с фильтрацией и поиском
 // ============================================
-$teachers = $db->fetchAll("
+
+$sql = "
     SELECT 
         t.*,
         r.name AS main_room_name,
-        GROUP_CONCAT(s.name ORDER BY s.name SEPARATOR ', ') AS subjects_list,
-        GROUP_CONCAT(s.id ORDER BY s.name SEPARATOR ',') AS subject_ids
+        GROUP_CONCAT(DISTINCT s.name ORDER BY s.name SEPARATOR ', ') AS subjects_list,
+        GROUP_CONCAT(DISTINCT s.id ORDER BY s.name SEPARATOR ',') AS subject_ids
     FROM teachers t
     LEFT JOIN rooms r ON t.main_room_id = r.id
     LEFT JOIN teacher_subjects ts ON t.id = ts.teacher_id
     LEFT JOIN subjects s ON ts.subject_id = s.id
-    GROUP BY t.id
-    ORDER BY t.last_name, t.first_name
-");
+";
 
-$rooms = $db->fetchAll("SELECT * FROM rooms ORDER BY name");
-$subjects = $db->fetchAll("SELECT * FROM subjects ORDER BY name");
+$where = [];
+$params = [];
+
+if (!empty($search)) {
+    $where[] = "(t.last_name LIKE :search OR t.first_name LIKE :search OR t.patronymic LIKE :search 
+                OR CONCAT_WS(' ', t.last_name, t.first_name, t.patronymic) LIKE :search 
+                OR CONCAT_WS(' ', t.last_name, t.first_name) LIKE :search)";
+    $params['search'] = '%' . $search . '%';
+}
+
+if ($filterSubject > 0) {
+    $where[] = "t.id IN (SELECT teacher_id FROM teacher_subjects WHERE subject_id = :subject_id)";
+    $params['subject_id'] = $filterSubject;
+}
+
+if (!empty($where)) {
+    $sql .= " WHERE " . implode(' AND ', $where);
+}
+
+$sql .= " GROUP BY t.id ORDER BY t." . $sort . " " . $order;
+
+$teachers = $db->fetchAll($sql, $params);
 
 // Проверяем, используется ли учитель в расписании
 foreach ($teachers as &$teacher) {
@@ -330,6 +353,12 @@ foreach ($teachers as &$teacher) {
     );
     $teacher['used_in_schedule'] = ($used['count'] ?? 0) > 0;
 }
+
+// ============================================
+// Получение данных для фильтров
+// ============================================
+$rooms = $db->fetchAll("SELECT * FROM rooms ORDER BY name");
+$subjects = $db->fetchAll("SELECT * FROM subjects ORDER BY name");
 
 // ============================================
 // Вспомогательная функция
@@ -353,6 +382,7 @@ function detectCsvDelimiter($line) {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <style>
+        /* ... стили такие же как были ... */
         :root { --primary-color: #0d6efd; --sidebar-width: 250px; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8f9fa; }
@@ -426,6 +456,47 @@ function detectCsvDelimiter($line) {
             padding: 2px 8px;
         }
         
+        /* Search & Filter */
+        .filter-section {
+            background: #fff;
+            border-radius: 12px;
+            padding: 16px 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+        }
+        .filter-section .search-input {
+            border-radius: 20px;
+            padding-left: 36px;
+        }
+        .filter-section .search-icon {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #6c757d;
+        }
+        .filter-section .filter-select {
+            border-radius: 20px;
+        }
+        .filter-section .clear-btn {
+            border-radius: 20px;
+        }
+        
+        .sort-link {
+            color: #495057;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .sort-link:hover {
+            color: var(--primary-color);
+        }
+        .sort-link.active {
+            color: var(--primary-color);
+            font-weight: 600;
+        }
+        
         @media (max-width: 768px) {
             .sidebar { transform: translateX(-100%); }
             .sidebar.show { transform: translateX(0); }
@@ -433,6 +504,13 @@ function detectCsvDelimiter($line) {
             .navbar-toggler { border: none; padding: 0.5rem; }
             .navbar-toggler:focus { box-shadow: none; }
             .teacher-card .teacher-avatar { width: 50px; height: 50px; font-size: 1.2rem; }
+            .filter-section .d-flex {
+                flex-direction: column;
+                gap: 8px;
+            }
+            .filter-section .d-flex > * {
+                width: 100%;
+            }
         }
         
         .sidebar-overlay {
@@ -483,6 +561,16 @@ function detectCsvDelimiter($line) {
         .color-6 { background: linear-gradient(135deg, #fd7e14, #d96b0f); }
         .color-7 { background: linear-gradient(135deg, #20c997, #17a87d); }
         .color-8 { background: linear-gradient(135deg, #0dcaf0, #0bb5d6); }
+        
+        .highlight {
+            background-color: #fff3cd;
+            padding: 0 2px;
+            border-radius: 2px;
+        }
+        
+        .no-results {
+            padding: 60px 20px;
+        }
     </style>
 </head>
 <body>
@@ -512,14 +600,39 @@ function detectCsvDelimiter($line) {
     <!-- Sidebar -->
     <div class="sidebar" id="sidebar">
         <nav class="nav flex-column">
-            <a href="dashboard.html" class="nav-link"><i class="bi bi-house"></i> Главная</a>
-            <a href="teachers.php" class="nav-link active"><i class="bi bi-person-badge"></i> Учителя</a>
-            <a href="students.php" class="nav-link"><i class="bi bi-person-rolodex"></i> Ученики</a>
-            <a href="classes.php" class="nav-link"><i class="bi bi-building"></i> Классы</a>
-            <a href="subgroups.php" class="nav-link"><i class="bi bi-layers"></i> Подгруппы</a>
-            <a href="schedule.php" class="nav-link"><i class="bi bi-table"></i> Расписание</a>
-            <a href="rooms.php" class="nav-link"><i class="bi bi-door-closed"></i> Кабинеты</a>
-            <a href="subjects.php" class="nav-link"><i class="bi bi-book"></i> Предметы</a>
+        <nav class="nav flex-column">
+            <a href="dashboard.html" class="nav-link active">
+                <i class="bi bi-house"></i> Главная
+            </a>
+            <a href="teachers.php" class="nav-link">
+                <i class="bi bi-person-badge"></i> Учителя
+            </a>
+            <a href="students.php" class="nav-link">
+                <i class="bi bi-person-rolodex"></i> Ученики
+            </a>
+            <a href="classes.php" class="nav-link">
+                <i class="bi bi-building"></i> Классы
+            </a>
+            <a href="subgroups.php" class="nav-link">
+                <i class="bi bi-layers"></i> Подгруппы
+            </a>
+            <a href="schedule.php" class="nav-link">
+                <i class="bi bi-table"></i> Расписание
+            </a>
+            <a href="rooms.php" class="nav-link">
+                <i class="bi bi-door-closed"></i> Кабинеты
+            </a>
+            <a href="subjects.php" class="nav-link">
+                <i class="bi bi-book"></i> Предметы
+            </a>
+            <a href="lesson_templates.php" class="nav-link">
+                <i class="bi bi-book"></i> Уроки
+            </a>
+            <hr class="mx-3">
+            <a href="reports.php" class="nav-link">
+                <i class="bi bi-file-earmark-text"></i> Отчёты
+            </a>
+        </nav>
             <hr class="mx-3">
             <a href="reports.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Отчёты</a>
         </nav>
@@ -532,13 +645,13 @@ function detectCsvDelimiter($line) {
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
                 <div>
                     <h4 class="mb-0"><i class="bi bi-person-badge text-primary"></i> Учителя</h4>
-                    <small class="text-muted">Всего: <?= count($teachers) ?></small>
+                    <small class="text-muted">Найдено: <?= count($teachers) ?></small>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
                     <button class="btn btn-outline-success btn-sm" data-bs-toggle="modal" data-bs-target="#importModal">
                         <i class="bi bi-upload"></i> Импорт CSV
                     </button>
-                    <a href="?export=csv" class="btn btn-outline-info btn-sm">
+                    <a href="?export=csv<?= !empty($search) ? '&search=' . urlencode($search) : '' ?><?= $filterSubject > 0 ? '&filter_subject=' . $filterSubject : '' ?>" class="btn btn-outline-info btn-sm">
                         <i class="bi bi-download"></i> Экспорт CSV
                     </a>
                     <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addTeacherModal">
@@ -562,6 +675,67 @@ function detectCsvDelimiter($line) {
                 </div>
             <?php endif; ?>
 
+            <!-- Search & Filter -->
+            <div class="filter-section">
+                <form method="GET" id="filterForm" class="d-flex flex-wrap gap-2 align-items-center">
+                    <div class="position-relative flex-grow-1" style="min-width: 200px;">
+                        <i class="bi bi-search search-icon"></i>
+                        <input type="text" class="form-control search-input" name="search" 
+                               placeholder="Поиск по ФИО..." 
+                               value="<?= htmlspecialchars($search) ?>"
+                               id="searchInput">
+                    </div>
+                    
+                    <div style="min-width: 180px;">
+                        <select class="form-select filter-select" name="filter_subject" id="filterSubject">
+                            <option value="0">Все предметы</option>
+                            <?php foreach ($subjects as $subject): ?>
+                                <option value="<?= $subject['id'] ?>" <?= $filterSubject == $subject['id'] ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($subject['name']) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary btn-sm">
+                            <i class="bi bi-search"></i> Найти
+                        </button>
+                        <?php if (!empty($search) || $filterSubject > 0): ?>
+                            <a href="teachers.php" class="btn btn-outline-secondary btn-sm clear-btn">
+                                <i class="bi bi-x-circle"></i> Сбросить
+                            </a>
+                        <?php endif; ?>
+                    </div>
+                </form>
+                
+                <!-- Sort options -->
+                <div class="mt-2 d-flex flex-wrap align-items-center gap-3">
+                    <span class="text-muted small">Сортировка:</span>
+                    <a href="?<?= http_build_query(array_merge($_GET, ['sort' => 'last_name', 'order' => ($sort == 'last_name' && $order == 'ASC') ? 'desc' : 'asc'])) ?>" 
+                       class="sort-link <?= $sort == 'last_name' ? 'active' : '' ?>">
+                        <i class="bi bi-sort-alpha-down"></i> По фамилии
+                        <?php if ($sort == 'last_name'): ?>
+                            <i class="bi bi-caret-<?= $order == 'ASC' ? 'up' : 'down' ?>-fill"></i>
+                        <?php endif; ?>
+                    </a>
+                    <a href="?<?= http_build_query(array_merge($_GET, ['sort' => 'first_name', 'order' => ($sort == 'first_name' && $order == 'ASC') ? 'desc' : 'asc'])) ?>" 
+                       class="sort-link <?= $sort == 'first_name' ? 'active' : '' ?>">
+                        <i class="bi bi-sort-alpha-down"></i> По имени
+                        <?php if ($sort == 'first_name'): ?>
+                            <i class="bi bi-caret-<?= $order == 'ASC' ? 'up' : 'down' ?>-fill"></i>
+                        <?php endif; ?>
+                    </a>
+                    <a href="?<?= http_build_query(array_merge($_GET, ['sort' => 'id', 'order' => ($sort == 'id' && $order == 'ASC') ? 'desc' : 'asc'])) ?>" 
+                       class="sort-link <?= $sort == 'id' ? 'active' : '' ?>">
+                        <i class="bi bi-sort-numeric-down"></i> По ID
+                        <?php if ($sort == 'id'): ?>
+                            <i class="bi bi-caret-<?= $order == 'ASC' ? 'up' : 'down' ?>-fill"></i>
+                        <?php endif; ?>
+                    </a>
+                </div>
+            </div>
+
             <!-- Bulk Actions -->
             <?php if (!empty($teachers)): ?>
             <div class="table-actions">
@@ -572,7 +746,7 @@ function detectCsvDelimiter($line) {
                     </div>
                     <form method="POST" class="d-inline" id="bulkDeleteForm" onsubmit="return confirm('Удалить выбранных учителей?')">
                         <input type="hidden" name="action" value="delete_multiple">
-                        <input type="hidden" name="ids[]" id="bulkIds" value="">
+                        <input type="hidden" name="ids" id="bulkIds" value="">
                         <button type="submit" class="btn btn-outline-danger btn-sm" id="bulkDeleteBtn" disabled>
                             <i class="bi bi-trash"></i> Удалить выбранные
                         </button>
@@ -584,13 +758,23 @@ function detectCsvDelimiter($line) {
 
             <!-- Teachers Grid -->
             <?php if (empty($teachers)): ?>
-                <div class="text-center py-5">
+                <div class="text-center no-results">
                     <i class="bi bi-person-badge" style="font-size: 4rem; color: #dee2e6;"></i>
-                    <h5 class="mt-3 text-muted">Учителя не добавлены</h5>
-                    <p class="text-muted small">Нажмите «Добавить» или импортируйте из CSV</p>
-                    <button class="btn btn-primary btn-sm mt-2" data-bs-toggle="modal" data-bs-target="#addTeacherModal">
-                        <i class="bi bi-person-plus"></i> Добавить первого учителя
-                    </button>
+                    <h5 class="mt-3 text-muted">
+                        <?= !empty($search) || $filterSubject > 0 ? 'Учителя не найдены' : 'Учителя не добавлены' ?>
+                    </h5>
+                    <p class="text-muted small">
+                        <?= !empty($search) || $filterSubject > 0 ? 'Попробуйте изменить параметры поиска' : 'Нажмите «Добавить» или импортируйте из CSV' ?>
+                    </p>
+                    <?php if (!empty($search) || $filterSubject > 0): ?>
+                        <a href="teachers.php" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-arrow-left"></i> Вернуться к списку
+                        </a>
+                    <?php else: ?>
+                        <button class="btn btn-primary btn-sm mt-2" data-bs-toggle="modal" data-bs-target="#addTeacherModal">
+                            <i class="bi bi-person-plus"></i> Добавить первого учителя
+                        </button>
+                    <?php endif; ?>
                 </div>
             <?php else: ?>
                 <div class="row g-3">
@@ -601,6 +785,13 @@ function detectCsvDelimiter($line) {
                         <?php 
                         $colorClass = $colors[$index % count($colors)];
                         $initials = mb_substr($teacher['first_name'], 0, 1) . mb_substr($teacher['last_name'], 0, 1);
+                        
+                        $fullName = $teacher['last_name'] . ' ' . $teacher['first_name'] . ($teacher['patronymic'] ? ' ' . $teacher['patronymic'] : '');
+                        if (!empty($search)) {
+                            $highlightedName = preg_replace('/(' . preg_quote($search, '/') . ')/iu', '<span class="highlight">$1</span>', htmlspecialchars($fullName));
+                        } else {
+                            $highlightedName = htmlspecialchars($fullName);
+                        }
                         ?>
                         <div class="col-12 col-sm-6 col-md-4 col-lg-3">
                             <div class="card teacher-card h-100">
@@ -608,7 +799,7 @@ function detectCsvDelimiter($line) {
                                     <div class="teacher-avatar <?= $colorClass ?>">
                                         <?= strtoupper($initials) ?>
                                     </div>
-                                    <div class="teacher-name"><?= htmlspecialchars($teacher['last_name'] . ' ' . $teacher['first_name'] . ($teacher['patronymic'] ? ' ' . $teacher['patronymic'] : '')) ?></div>
+                                    <div class="teacher-name"><?= $highlightedName ?></div>
                                     <div class="teacher-subjects mt-1">
                                         <?php if ($teacher['subjects_list']): ?>
                                             <i class="bi bi-book"></i> <?= htmlspecialchars($teacher['subjects_list']) ?>
@@ -787,7 +978,7 @@ function detectCsvDelimiter($line) {
                         
                         <div class="mt-3">
                             <label for="infoEdit" class="form-label">Дополнительная информация</label>
-                            <textarea class="form-control" id="infoEdit" name="info" rows="2" placeholder="Телефон, email, квалификация..."></textarea>
+                            <textarea class="form-control" id="infoEdit" name="info" rows="2"></textarea>
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -904,14 +1095,12 @@ function detectCsvDelimiter($line) {
                     document.getElementById('patronymicEdit').value = button.getAttribute('data-patronymic') || '';
                     document.getElementById('infoEdit').value = button.getAttribute('data-info') || '';
                     
-                    // Выбираем кабинет
                     const mainRoom = button.getAttribute('data-mainroom');
                     const roomSelect = document.getElementById('mainRoomEdit');
                     for (let option of roomSelect.options) {
                         option.selected = option.value == mainRoom;
                     }
                     
-                    // Выбираем предметы
                     const subjectsStr = button.getAttribute('data-subjects') || '';
                     const subjectIds = subjectsStr ? subjectsStr.split(',').map(Number) : [];
                     const subjectSelect = document.getElementById('subjectsEdit');
@@ -926,6 +1115,7 @@ function detectCsvDelimiter($line) {
             const checkboxes = document.querySelectorAll('.teacher-checkbox:not([disabled])');
             const bulkDeleteBtn = document.getElementById('bulkDeleteBtn');
             const selectedCount = document.getElementById('selectedCount');
+            const bulkIds = document.getElementById('bulkIds');
 
             function updateBulkActions() {
                 const checked = document.querySelectorAll('.teacher-checkbox:checked');
@@ -939,8 +1129,8 @@ function detectCsvDelimiter($line) {
                     bulkDeleteBtn.disabled = count === 0;
                 }
                 
+                // Собираем ID выбранных учителей в строку через запятую
                 const ids = Array.from(checked).map(function(cb) { return cb.value; });
-                const bulkIds = document.getElementById('bulkIds');
                 if (bulkIds) {
                     bulkIds.value = ids.join(',');
                 }
@@ -1032,6 +1222,17 @@ function detectCsvDelimiter($line) {
                     }
                 });
             }, 5000);
+
+            // ============ Auto-submit on Enter in search ============
+            const searchInput = document.getElementById('searchInput');
+            if (searchInput) {
+                searchInput.addEventListener('keypress', function(e) {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        document.getElementById('filterForm').submit();
+                    }
+                });
+            }
 
         })();
     </script>

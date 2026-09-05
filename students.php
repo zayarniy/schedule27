@@ -47,8 +47,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $error = 'Фамилия, имя и класс обязательны для заполнения';
         } else {
             try {
-                // Получаем номер класса
                 $class = $db->fetchOne("SELECT class_number FROM classes WHERE id = :id", ['id' => $class_id]);
+                
+                if ($subgroup_id) {
+                    $subgroup = $db->fetchOne(
+                        "SELECT id FROM subgroups WHERE id = :id AND class_id = :class_id",
+                        ['id' => $subgroup_id, 'class_id' => $class_id]
+                    );
+                    if (!$subgroup) {
+                        $error = 'Выбранная подгруппа не принадлежит указанному классу';
+                        throw new Exception($error);
+                    }
+                }
                 
                 $db->insert('students', [
                     'last_name' => $last_name,
@@ -62,6 +72,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $message = 'Ученик успешно добавлен';
             } catch (PDOException $e) {
                 $error = 'Ошибка: ' . $e->getMessage();
+            } catch (Exception $e) {
+                $error = $e->getMessage();
             }
         }
     }
@@ -80,6 +92,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             try {
                 $class = $db->fetchOne("SELECT class_number FROM classes WHERE id = :id", ['id' => $class_id]);
                 
+                if ($subgroup_id) {
+                    $subgroup = $db->fetchOne(
+                        "SELECT id FROM subgroups WHERE id = :id AND class_id = :class_id",
+                        ['id' => $subgroup_id, 'class_id' => $class_id]
+                    );
+                    if (!$subgroup) {
+                        $error = 'Выбранная подгруппа не принадлежит указанному классу';
+                        throw new Exception($error);
+                    }
+                }
+                
                 $db->update('students', [
                     'last_name' => $last_name,
                     'first_name' => $first_name,
@@ -92,6 +115,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $message = 'Ученик успешно обновлён';
             } catch (PDOException $e) {
                 $error = 'Ошибка: ' . $e->getMessage();
+            } catch (Exception $e) {
+                $error = $e->getMessage();
             }
         } else {
             $error = 'Заполните все обязательные поля';
@@ -109,9 +134,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
     }
     
-    // Массовое удаление
+    // Массовое удаление (ИСПРАВЛЕНО)
     elseif ($_POST['action'] === 'delete_multiple' && isset($_POST['ids'])) {
-        $ids = array_map('intval', $_POST['ids']);
+        // ids приходит как строка с запятыми, разделяем
+        $idsString = $_POST['ids'] ?? '';
+        $ids = array_map('intval', explode(',', $idsString));
+        $ids = array_filter($ids, function($id) { return $id > 0; });
+        
         if (!empty($ids)) {
             $placeholders = implode(',', array_fill(0, count($ids), '?'));
             try {
@@ -121,6 +150,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             } catch (PDOException $e) {
                 $error = 'Ошибка удаления: ' . $e->getMessage();
             }
+        } else {
+            $error = 'Не выбраны ученики для удаления';
         }
     }
     
@@ -176,9 +207,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     }
                     
                     try {
-                        // Проверяем, существует ли уже ученик
                         $exists = $db->fetchOne(
-                            "SELECT id FROM students WHERE last_name = :last_name AND first_name = :first_name AND patronymic = :patronymic",
+                            "SELECT id FROM students WHERE last_name = :last_name AND first_name = :first_name AND (patronymic = :patronymic OR (patronymic IS NULL AND :patronymic IS NULL))",
                             ['last_name' => $last_name, 'first_name' => $first_name, 'patronymic' => $patronymic ?: null]
                         );
                         
@@ -187,14 +217,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                             continue;
                         }
                         
-                        // Находим класс
                         $class = $db->fetchOne("SELECT id FROM classes WHERE class_number = :number", ['number' => $classNumber]);
                         if (!$class) {
                             $errors[] = 'Класс ' . $classNumber . ' не найден';
                             continue;
                         }
                         
-                        // Находим подгруппу
                         $subgroupId = null;
                         if (!empty($subgroupName)) {
                             $subgroup = $db->fetchOne(
@@ -709,7 +737,7 @@ function detectCsvDelimiter($line) {
                     </div>
                     <form method="POST" class="d-inline" id="bulkDeleteForm" onsubmit="return confirm('Удалить выбранных учеников?')">
                         <input type="hidden" name="action" value="delete_multiple">
-                        <input type="hidden" name="ids[]" id="bulkIds" value="">
+                        <input type="hidden" name="ids" id="bulkIds" value="">
                         <button type="submit" class="btn btn-outline-danger btn-sm" id="bulkDeleteBtn" disabled>
                             <i class="bi bi-trash"></i> Удалить выбранные
                         </button>
@@ -1051,21 +1079,18 @@ function detectCsvDelimiter($line) {
                     document.getElementById('patronymicEdit').value = button.getAttribute('data-patronymic') || '';
                     document.getElementById('infoEdit').value = button.getAttribute('data-info') || '';
                     
-                    // Выбираем класс
                     const classId = button.getAttribute('data-class');
                     const classSelect = document.getElementById('classEdit');
                     for (let option of classSelect.options) {
                         option.selected = option.value == classId;
                     }
                     
-                    // Выбираем подгруппу
                     const subgroupId = button.getAttribute('data-subgroup');
                     const subgroupSelect = document.getElementById('subgroupEdit');
                     for (let option of subgroupSelect.options) {
                         option.selected = option.value == subgroupId;
                     }
                     
-                    // Фильтруем подгруппы по классу
                     filterSubgroups(classSelect.value, subgroupSelect);
                 });
             }
@@ -1088,7 +1113,6 @@ function detectCsvDelimiter($line) {
                     }
                 });
                 
-                // Если выбранная подгруппа не принадлежит классу, сбрасываем
                 let hasSelected = false;
                 options.forEach(function(option) {
                     if (option.selected && option.style.display !== 'none') {
@@ -1123,6 +1147,7 @@ function detectCsvDelimiter($line) {
             const checkboxes = document.querySelectorAll('.student-checkbox');
             const bulkDeleteBtn = document.getElementById('bulkDeleteBtn');
             const selectedCount = document.getElementById('selectedCount');
+            const bulkIds = document.getElementById('bulkIds');
 
             function updateBulkActions() {
                 const checked = document.querySelectorAll('.student-checkbox:checked');
@@ -1136,8 +1161,8 @@ function detectCsvDelimiter($line) {
                     bulkDeleteBtn.disabled = count === 0;
                 }
                 
+                // Собираем ID выбранных учеников в строку через запятую
                 const ids = Array.from(checked).map(function(cb) { return cb.value; });
-                const bulkIds = document.getElementById('bulkIds');
                 if (bulkIds) {
                     bulkIds.value = ids.join(',');
                 }
