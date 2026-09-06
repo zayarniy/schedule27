@@ -24,7 +24,7 @@ $teachers = $db->fetchAll("
 ");
 
 $students = $db->fetchAll("
-    SELECT s.id, s.last_name, s.first_name, s.patronymic, s.class_number, c.name AS class_name
+    SELECT s.id, s.last_name, s.first_name, s.patronymic, s.class_number, c.name AS class_name, s.class_id
     FROM students s
     LEFT JOIN classes c ON s.class_id = c.id
     ORDER BY s.last_name, s.first_name
@@ -221,7 +221,6 @@ if ($type === 'teacher') {
         $time_key = $row['start_time'] . '-' . $row['end_time'];
         $lesson_number = $row['lesson_number'];
         
-        // Создаём ключ для группировки
         $group_key = $day . '_' . $time_key . '_' . $lesson_number;
         
         if (!isset($grouped_schedule[$day])) {
@@ -237,7 +236,6 @@ if ($type === 'teacher') {
             ];
         }
         
-        // Добавляем информацию о группе
         $group_info = [
             'subject_name' => $row['subject_name'],
             'room_name' => $row['room_name'],
@@ -253,7 +251,6 @@ if ($type === 'teacher') {
         $grouped_schedule[$day][$time_key]['groups'][] = $group_info;
     }
     
-    // Сортируем дни и время
     ksort($grouped_schedule);
     foreach ($grouped_schedule as $day => &$times) {
         ksort($times);
@@ -269,7 +266,6 @@ if ($type === 'teacher') {
         $grouped_schedule[$day][] = $row;
     }
     
-    // Сортируем уроки в каждом дне по времени
     foreach ($grouped_schedule as $day => &$lessons) {
         usort($lessons, function($a, $b) {
             return strcmp($a['start_time'], $b['start_time']);
@@ -541,6 +537,14 @@ function getTeacherFullNameFromRow($row) {
         .weekend .day-header {
             background: #e9ecef;
             color: #6c757d;
+        }
+        
+        .debug-info {
+            background: #fff3cd;
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            font-size: 0.85rem;
         }
     </style>
 </head>
@@ -879,11 +883,16 @@ function getTeacherFullNameFromRow($row) {
                         <?php if ($type === 'teacher'): ?>
                             Для этого учителя пока нет назначенных уроков
                         <?php elseif ($type === 'student'): ?>
-                            Для этого ученика пока нет расписания
+                            Для этого ученика пока нет расписания (возможно, ученик не привязан к подгруппе)
                         <?php elseif ($type === 'class'): ?>
                             Для этого класса пока нет расписания
                         <?php endif; ?>
                     </p>
+                    <?php if ($type === 'student' && isset($person_info['class_id'])): ?>
+                        <p class="text-muted small">
+                            <i class="bi bi-info-circle"></i> ID класса ученика: <?= $person_info['class_id'] ?>
+                        </p>
+                    <?php endif; ?>
                 </div>
             <?php else: ?>
                 <div class="no-results">
@@ -944,7 +953,6 @@ function getTeacherFullNameFromRow($row) {
             const classSelect = document.getElementById('classSelect');
             const classFilterContainer = document.getElementById('classFilterContainer');
 
-            // Данные для выбора (передаём из PHP)
             const teachersData = <?= json_encode($teachers) ?>;
             const studentsData = <?= json_encode($students) ?>;
             const classesData = <?= json_encode($classes) ?>;
@@ -1002,7 +1010,6 @@ function getTeacherFullNameFromRow($row) {
                 updatePersonSelect(this.value);
             });
 
-            // При загрузке страницы устанавливаем правильный список
             updatePersonSelect(typeSelect.value);
 
             if (classSelect) {

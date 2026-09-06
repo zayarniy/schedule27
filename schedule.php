@@ -28,8 +28,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
     $response = ['success' => false, 'message' => '', 'data' => null];
     
     try {
-        // ... (все предыдущие обработчики остаются без изменений) ...
-        
         // Создание расписания
         if ($action === 'create_schedule') {
             $name = trim($_POST['name'] ?? '');
@@ -130,7 +128,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                             sub.name AS subject_name,
                             r.name AS room_name,
                             sg.name AS group_name,
-                            sg.class_id AS group_class_id
+                            sg.class_id AS group_class_id,
+                            sg.id AS group_id
                         FROM schedule s
                         LEFT JOIN teachers t ON s.teacher_id = t.id
                         LEFT JOIN subjects sub ON s.subject_id = sub.id
@@ -194,7 +193,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                         sub.name AS subject_name,
                         r.name AS room_name,
                         sg.name AS group_name,
-                        sg.class_id AS group_class_id
+                        sg.class_id AS group_class_id,
+                        sg.id AS group_id
                     FROM schedule s
                     LEFT JOIN teachers t ON s.teacher_id = t.id
                     LEFT JOIN subjects sub ON s.subject_id = sub.id
@@ -238,7 +238,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                             sub.name AS subject_name,
                             r.name AS room_name,
                             sg.name AS group_name,
-                            sg.class_id AS group_class_id
+                            sg.class_id AS group_class_id,
+                            sg.id AS group_id
                         FROM schedule s
                         LEFT JOIN teachers t ON s.teacher_id = t.id
                         LEFT JOIN subjects sub ON s.subject_id = sub.id
@@ -280,7 +281,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
             }
         }
         
-        // Получение всех групп с кешированием
+        // Получение всех групп
         elseif ($action === 'get_all_groups') {
             $groups = $db->fetchAll("
                 SELECT 
@@ -378,55 +379,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
             }
         }
         
-        // Обновление состава группы (замена всего состава)
-        elseif ($action === 'update_group_students') {
-            $group_id = intval($_POST['group_id'] ?? 0);
-            $students = isset($_POST['students']) ? json_decode($_POST['students'], true) : [];
-            
-            if ($group_id <= 0) {
-                $response['message'] = 'Неверный ID группы';
-            } else {
-                // Удаляем всех учеников из группы
-                $db->delete('student_group_members', 'group_id = :id', ['id' => $group_id]);
-                
-                // Добавляем новых учеников
-                foreach ($students as $student_id) {
-                    $db->insert('student_group_members', [
-                        'student_id' => intval($student_id),
-                        'group_id' => $group_id
-                    ]);
-                }
-                
-                // Получаем обновлённый список
-                $students = $db->fetchAll("
-                    SELECT s.id, s.last_name, s.first_name, s.patronymic, s.class_number
-                    FROM student_group_members sgm
-                    JOIN students s ON sgm.student_id = s.id
-                    WHERE sgm.group_id = :group_id
-                    ORDER BY s.last_name, s.first_name
-                ", ['group_id' => $group_id]);
-                
-                $group = $db->fetchOne("
-                    SELECT 
-                        g.id, 
-                        g.name,
-                        g.class_id,
-                        COUNT(sgm.student_id) AS student_count
-                    FROM student_groups g
-                    LEFT JOIN student_group_members sgm ON g.id = sgm.group_id
-                    WHERE g.id = :id
-                    GROUP BY g.id
-                ", ['id' => $group_id]);
-                
-                $response['success'] = true;
-                $response['message'] = 'Состав группы обновлён';
-                $response['data'] = [
-                    'students' => $students,
-                    'group' => $group
-                ];
-            }
-        }
-        
         // Удаление участника из группы
         elseif ($action === 'remove_student_from_group') {
             $group_id = intval($_POST['group_id'] ?? 0);
@@ -462,6 +414,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 
                 $response['success'] = true;
                 $response['message'] = 'Участник удалён из группы';
+                $response['data'] = [
+                    'students' => $students,
+                    'group' => $group
+                ];
+            }
+        }
+        
+        // Обновление состава группы
+        elseif ($action === 'update_group_students') {
+            $group_id = intval($_POST['group_id'] ?? 0);
+            $students = isset($_POST['students']) ? json_decode($_POST['students'], true) : [];
+            
+            if ($group_id <= 0) {
+                $response['message'] = 'Неверный ID группы';
+            } else {
+                $db->delete('student_group_members', 'group_id = :id', ['id' => $group_id]);
+                
+                foreach ($students as $student_id) {
+                    $db->insert('student_group_members', [
+                        'student_id' => intval($student_id),
+                        'group_id' => $group_id
+                    ]);
+                }
+                
+                $students = $db->fetchAll("
+                    SELECT s.id, s.last_name, s.first_name, s.patronymic, s.class_number
+                    FROM student_group_members sgm
+                    JOIN students s ON sgm.student_id = s.id
+                    WHERE sgm.group_id = :group_id
+                    ORDER BY s.last_name, s.first_name
+                ", ['group_id' => $group_id]);
+                
+                $group = $db->fetchOne("
+                    SELECT 
+                        g.id, 
+                        g.name,
+                        g.class_id,
+                        COUNT(sgm.student_id) AS student_count
+                    FROM student_groups g
+                    LEFT JOIN student_group_members sgm ON g.id = sgm.group_id
+                    WHERE g.id = :id
+                    GROUP BY g.id
+                ", ['id' => $group_id]);
+                
+                $response['success'] = true;
+                $response['message'] = 'Состав группы обновлён';
                 $response['data'] = [
                     'students' => $students,
                     'group' => $group
@@ -554,7 +552,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                         sub.name AS subject_name,
                         r.name AS room_name,
                         sg.name AS group_name,
-                        sg.class_id AS group_class_id
+                        sg.class_id AS group_class_id,
+                        sg.id AS group_id
                     FROM schedule s
                     LEFT JOIN teachers t ON s.teacher_id = t.id
                     LEFT JOIN subjects sub ON s.subject_id = sub.id
@@ -566,6 +565,161 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 $response['success'] = true;
                 $response['message'] = $group_id ? 'Группа назначена на ячейку' : 'Группа удалена с ячейки';
                 $response['data'] = $updated;
+            }
+        }
+        
+        // Проверка конфликтов для всех учеников
+        elseif ($action === 'check_all_conflicts') {
+            $class_id = intval($_POST['class_id'] ?? 0);
+            $template_name = trim($_POST['template_name'] ?? '');
+            
+            if ($class_id <= 0 || empty($template_name)) {
+                $response['message'] = 'Неверные параметры';
+            } else {
+                $subgroups = $db->fetchAll("
+                    SELECT id FROM subgroups WHERE class_id = :class_id
+                ", ['class_id' => $class_id]);
+                
+                $subgroup_ids = array_column($subgroups, 'id');
+                
+                if (empty($subgroup_ids)) {
+                    $response['data'] = ['conflicts' => []];
+                    $response['success'] = true;
+                } else {
+                    $placeholders = implode(',', array_fill(0, count($subgroup_ids), '?'));
+                    
+                    $lessons = $db->fetchAll("
+                        SELECT 
+                            s.id AS schedule_id,
+                            s.additional_info,
+                            lt.day_of_week,
+                            lt.lesson_number,
+                            lt.start_time,
+                            lt.end_time,
+                            lt.description AS lesson_description,
+                            sub.name AS subject_name,
+                            r.name AS room_name,
+                            sg.name AS subgroup_name,
+                            c.class_number,
+                            c.name AS class_name,
+                            tsg.name AS group_name,
+                            tsg.id AS group_id,
+                            t.last_name AS teacher_last_name,
+                            t.first_name AS teacher_first_name,
+                            t.patronymic AS teacher_patronymic
+                        FROM schedule s
+                        JOIN lesson_templates lt ON s.template_id = lt.id
+                        JOIN subgroups sg ON s.subgroup_id = sg.id
+                        JOIN classes c ON sg.class_id = c.id
+                        LEFT JOIN subjects sub ON s.subject_id = sub.id
+                        LEFT JOIN rooms r ON s.room_id = r.id
+                        LEFT JOIN student_groups tsg ON s.student_group_id = tsg.id
+                        LEFT JOIN teachers t ON s.teacher_id = t.id
+                        WHERE s.subgroup_id IN ($placeholders)
+                        AND s.student_group_id IS NOT NULL
+                        ORDER BY lt.day_of_week, lt.start_time, lt.lesson_order
+                    ", $subgroup_ids);
+                    
+                    $all_students = $db->fetchAll("
+                        SELECT s.id, s.last_name, s.first_name, s.patronymic, s.class_number
+                        FROM students s
+                        WHERE s.class_id = :class_id
+                        ORDER BY s.last_name, s.first_name
+                    ", ['class_id' => $class_id]);
+                    
+                    $student_groups = $db->fetchAll("
+                        SELECT sgm.student_id, sgm.group_id, g.name AS group_name, g.class_id
+                        FROM student_group_members sgm
+                        JOIN student_groups g ON sgm.group_id = g.id
+                        WHERE g.class_id = :class_id
+                    ", ['class_id' => $class_id]);
+                    
+                    $student_groups_map = [];
+                    foreach ($student_groups as $sg) {
+                        if (!isset($student_groups_map[$sg['student_id']])) {
+                            $student_groups_map[$sg['student_id']] = [];
+                        }
+                        $student_groups_map[$sg['student_id']][] = [
+                            'group_id' => $sg['group_id'],
+                            'group_name' => $sg['group_name']
+                        ];
+                    }
+                    
+                    $lessons_by_time = [];
+                    foreach ($lessons as $lesson) {
+                        $key = $lesson['day_of_week'] . '_' . $lesson['start_time'] . '-' . $lesson['end_time'];
+                        if (!isset($lessons_by_time[$key])) {
+                            $lessons_by_time[$key] = [
+                                'day_of_week' => $lesson['day_of_week'],
+                                'start_time' => $lesson['start_time'],
+                                'end_time' => $lesson['end_time'],
+                                'lessons' => []
+                            ];
+                        }
+                        $lessons_by_time[$key]['lessons'][] = $lesson;
+                    }
+                    
+                    $conflicts = [];
+                    foreach ($all_students as $student) {
+                        $student_conflicts = [];
+                        $student_groups = $student_groups_map[$student['id']] ?? [];
+                        
+                        if (empty($student_groups)) {
+                            continue;
+                        }
+                        
+                        foreach ($lessons_by_time as $time_key => $time_data) {
+                            $student_lessons = [];
+                            foreach ($time_data['lessons'] as $lesson) {
+                                foreach ($student_groups as $sg) {
+                                    if ($sg['group_id'] == $lesson['group_id']) {
+                                        $student_lessons[] = $lesson;
+                                        break;
+                                    }
+                                }
+                            }
+                            
+                            if (count($student_lessons) > 1) {
+                                $student_conflicts[] = [
+                                    'day_of_week' => $time_data['day_of_week'],
+                                    'start_time' => $time_data['start_time'],
+                                    'end_time' => $time_data['end_time'],
+                                    'lessons' => $student_lessons
+                                ];
+                            }
+                        }
+                        
+                        if (!empty($student_conflicts)) {
+                            $conflicts[] = [
+                                'student' => $student,
+                                'conflicts' => $student_conflicts
+                            ];
+                        }
+                    }
+                    
+                    $response['success'] = true;
+                    $response['data'] = [
+                        'conflicts' => $conflicts,
+                        'total_students' => count($all_students),
+                        'students_with_conflicts' => count($conflicts)
+                    ];
+                }
+            }
+        }
+        
+        // Удаление группы с ячейки
+        elseif ($action === 'remove_group_from_cell') {
+            $schedule_id = intval($_POST['schedule_id'] ?? 0);
+            
+            if ($schedule_id <= 0) {
+                $response['message'] = 'Неверный ID записи';
+            } else {
+                $db->update('schedule', [
+                    'student_group_id' => null
+                ], 'id = :id', ['id' => $schedule_id]);
+                
+                $response['success'] = true;
+                $response['message'] = 'Группа удалена с ячейки';
             }
         }
         
@@ -701,7 +855,6 @@ $all_teachers = $db->fetchAll("SELECT * FROM teachers ORDER BY last_name, first_
 $all_subjects = $db->fetchAll("SELECT * FROM subjects ORDER BY name");
 $all_rooms = $db->fetchAll("SELECT * FROM rooms ORDER BY name");
 
-// Восстанавливаем последние настройки из сессии
 $last_settings = isset($_SESSION['schedule2_last']) ? $_SESSION['schedule2_last'] : null;
 $view_class_id = $last_settings['class_id'] ?? 0;
 $view_template = $last_settings['template'] ?? '';
@@ -740,6 +893,41 @@ if ($view_class_id > 0 && !empty($view_template)) {
         "SELECT * FROM lesson_templates WHERE name = :name ORDER BY day_of_week, lesson_order",
         ['name' => $view_template]
     );
+    
+    if (!empty($class_subgroups) && !empty($template_lessons)) {
+        $subgroup_ids = array_column($class_subgroups, 'id');
+        $template_ids = array_column($template_lessons, 'id');
+        
+        $sub_placeholders = implode(',', array_fill(0, count($subgroup_ids), '?'));
+        $temp_placeholders = implode(',', array_fill(0, count($template_ids), '?'));
+        
+        $schedule_data = $db->fetchAll("
+            SELECT 
+                s.*,
+                t.last_name AS teacher_last_name,
+                t.first_name AS teacher_first_name,
+                t.patronymic AS teacher_patronymic,
+                sub.name AS subject_name,
+                r.name AS room_name,
+                sg.name AS group_name,
+                sg.class_id AS group_class_id,
+                sg.id AS group_id
+            FROM schedule s
+            LEFT JOIN teachers t ON s.teacher_id = t.id
+            LEFT JOIN subjects sub ON s.subject_id = sub.id
+            LEFT JOIN rooms r ON s.room_id = r.id
+            LEFT JOIN student_groups sg ON s.student_group_id = sg.id
+            WHERE s.template_id IN ($temp_placeholders) 
+            AND s.subgroup_id IN ($sub_placeholders)
+        ", array_merge($template_ids, $subgroup_ids));
+        
+        $schedule_indexed = [];
+        foreach ($schedule_data as $row) {
+            $key = $row['template_id'] . '_' . $row['subgroup_id'];
+            $schedule_indexed[$key] = $row;
+        }
+        $schedule_data = $schedule_indexed;
+    }
 }
 
 function getTeacherFullName($teacher) {
@@ -763,7 +951,6 @@ function getTeacherFullName($teacher) {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <style>
-        /* ... все стили как в предыдущей версии ... */
         :root { --primary-color: #0d6efd; --sidebar-width: 250px; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8f9fa; }
@@ -1369,6 +1556,60 @@ function getTeacherFullName($teacher) {
             overflow-y: auto;
         }
         
+        /* Conflict modal */
+        .conflict-item {
+            border-left: 4px solid #dc3545;
+            background: #fff;
+            padding: 12px 16px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+        }
+        .conflict-item .conflict-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .conflict-item .conflict-student {
+            font-weight: 600;
+            font-size: 1rem;
+        }
+        .conflict-item .conflict-time {
+            font-size: 0.85rem;
+            color: #dc3545;
+        }
+        .conflict-item .lesson-item {
+            padding: 4px 8px;
+            margin: 2px 0;
+            background: #f8f9fa;
+            border-radius: 4px;
+            border-left: 3px solid #0d6efd;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 4px;
+            font-size: 0.85rem;
+        }
+        .conflict-item .lesson-item.conflict-lesson {
+            border-left-color: #dc3545;
+            background: #fff5f5;
+        }
+        .conflict-item .lesson-item .lesson-info {
+            flex: 1;
+        }
+        .conflict-item .lesson-item .lesson-actions {
+            display: flex;
+            gap: 4px;
+        }
+        .conflict-item .lesson-item .lesson-actions .btn {
+            font-size: 0.7rem;
+            padding: 2px 6px;
+        }
+        
         @media (max-width: 768px) {
             .sidebar { transform: translateX(-100%); }
             .sidebar.show { transform: translateX(0); }
@@ -1428,6 +1669,14 @@ function getTeacherFullName($teacher) {
             }
             .edit-group-modal .modal-dialog {
                 margin: 10px;
+            }
+            .conflict-item .lesson-item {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .conflict-item .lesson-item .lesson-actions {
+                margin-top: 4px;
+                justify-content: flex-end;
             }
         }
         
@@ -1515,6 +1764,9 @@ function getTeacherFullName($teacher) {
                 <div class="d-flex flex-wrap gap-2">
                     <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createScheduleModal">
                         <i class="bi bi-plus-circle"></i> Создать расписание
+                    </button>
+                    <button class="btn btn-outline-danger btn-sm" id="checkConflictsBtn">
+                        <i class="bi bi-exclamation-triangle"></i> Проверить конфликты
                     </button>
                 </div>
             </div>
@@ -1792,7 +2044,6 @@ function getTeacherFullName($teacher) {
                         </select>
                     </div>
                     
-                    <!-- Секция: Группы -->
                     <div class="mb-3">
                         <div class="section-header">
                             <span class="section-title"><i class="bi bi-list-ul"></i> Группы</span>
@@ -1809,7 +2060,6 @@ function getTeacherFullName($teacher) {
                         </div>
                     </div>
                     
-                    <!-- Секция: Участники группы -->
                     <div class="mb-3" id="groupMembersPanel" style="display: none;">
                         <div class="section-header">
                             <span class="section-title"><i class="bi bi-people"></i> Участники группы</span>
@@ -1841,7 +2091,7 @@ function getTeacherFullName($teacher) {
     </div>
 
     <!-- ============================================ -->
-    <!-- Modal: Редактировать группу (исправленный) -->
+    <!-- Modal: Редактировать группу -->
     <!-- ============================================ -->
     <div class="modal fade edit-group-modal" id="editGroupModal" tabindex="-1">
         <div class="modal-dialog modal-lg">
@@ -1854,7 +2104,6 @@ function getTeacherFullName($teacher) {
                     <input type="hidden" id="editGroupId" value="">
                     <input type="hidden" id="editGroupClassId" value="">
                     
-                    <!-- Информация о группе -->
                     <div class="mb-3">
                         <div class="d-flex justify-content-between align-items-center">
                             <div>
@@ -1869,7 +2118,6 @@ function getTeacherFullName($teacher) {
                     
                     <hr>
                     
-                    <!-- Текущие ученики в группе с кнопкой удаления -->
                     <div class="mb-3">
                         <label class="form-label">Текущие участники группы</label>
                         <div class="current-students-list" id="editGroupCurrentStudents">
@@ -1877,7 +2125,6 @@ function getTeacherFullName($teacher) {
                         </div>
                     </div>
                     
-                    <!-- Выбор учеников для добавления -->
                     <div class="mb-3">
                         <label class="form-label">Выберите учеников для добавления</label>
                         <div class="row g-2 mb-2">
@@ -1900,12 +2147,11 @@ function getTeacherFullName($teacher) {
                         <div class="student-list" id="editGroupStudentList">
                             <p class="text-muted small">Выберите класс для загрузки учеников</p>
                         </div>
-                        <small class="text-muted">Отметьте учеников для добавления в группу (отмеченные будут добавлены, неотмеченные - удалены)</small>
+                        <small class="text-muted">Отметьте учеников для добавления в группу</small>
                     </div>
                     
                     <hr>
                     
-                    <!-- Действия с группой -->
                     <div class="d-flex gap-2">
                         <button class="btn btn-danger" id="editGroupDeleteBtn">
                             <i class="bi bi-trash"></i> Удалить группу полностью
@@ -1973,6 +2219,31 @@ function getTeacherFullName($teacher) {
                     <button type="button" class="btn btn-success" id="createGroupBtn">
                         <i class="bi bi-plus-circle"></i> Создать
                     </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- Modal: Проверка конфликтов -->
+    <!-- ============================================ -->
+    <div class="modal fade" id="conflictModal" tabindex="-1">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-exclamation-triangle text-danger"></i> Конфликты в расписании</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="conflictResult">
+                    <div class="text-center py-4">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Загрузка...</span>
+                        </div>
+                        <p class="mt-2 text-muted">Проверка конфликтов...</p>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
                 </div>
             </div>
         </div>
@@ -2926,22 +3197,33 @@ function getTeacherFullName($teacher) {
                 });
                 container.innerHTML = html;
                 
+                // Важно: добавляем обработчики drag для групп из панели
                 document.querySelectorAll('.group-item[draggable="true"]').forEach(function(el) {
-                    el.addEventListener('dragstart', function(e) {
-                        const groupId = this.getAttribute('data-group-id');
-                        const groupName = this.getAttribute('data-group-name');
-                        e.dataTransfer.setData('text/plain', JSON.stringify({
-                            type: 'group',
-                            id: groupId,
-                            name: groupName
-                        }));
-                        e.dataTransfer.effectAllowed = 'copy';
-                        this.style.opacity = '0.5';
-                    });
-                    el.addEventListener('dragend', function(e) {
-                        this.style.opacity = '1';
-                    });
+                    // Удаляем старые обработчики, если есть
+                    el.removeEventListener('dragstart', onGroupItemDragStart);
+                    el.removeEventListener('dragend', onGroupItemDragEnd);
+                    
+                    el.addEventListener('dragstart', onGroupItemDragStart);
+                    el.addEventListener('dragend', onGroupItemDragEnd);
                 });
+            }
+
+            // Отдельные обработчики для групп из панели
+            function onGroupItemDragStart(e) {
+                const groupId = this.getAttribute('data-group-id');
+                const groupName = this.getAttribute('data-group-name');
+                
+                e.dataTransfer.setData('text/plain', JSON.stringify({
+                    type: 'group',
+                    id: groupId,
+                    name: groupName
+                }));
+                e.dataTransfer.effectAllowed = 'copy';
+                this.style.opacity = '0.5';
+            }
+
+            function onGroupItemDragEnd(e) {
+                this.style.opacity = '1';
             }
 
             window.selectGroupTool = function(groupId, groupName) {
@@ -3289,7 +3571,7 @@ function getTeacherFullName($teacher) {
                 });
             }
 
-            // ============ Обновить группу (замена состава) ============
+            // ============ Обновить группу ============
             document.getElementById('editGroupUpdateBtn').addEventListener('click', function() {
                 const groupId = document.getElementById('editGroupId').value;
                 if (!groupId) {
@@ -3309,7 +3591,6 @@ function getTeacherFullName($teacher) {
                 
                 ajaxRequest(formData, function(result) {
                     if (result.success) {
-                        // Обновляем кеш
                         if (state.groupsCache[groupId]) {
                             state.groupsCache[groupId].students = result.data.students || [];
                             state.groupsCache[groupId].student_count = result.data.students ? result.data.students.length : 0;
@@ -3319,7 +3600,6 @@ function getTeacherFullName($teacher) {
                             }));
                         }
                         
-                        // Обновляем все отображения
                         loadEditGroupData(groupId);
                         showGroupMembers(groupId);
                         
@@ -3533,14 +3813,172 @@ function getTeacherFullName($teacher) {
                 }
             };
 
-            // ============ Global Drag and Drop ============
+            // ============ Проверка конфликтов ============
+            document.getElementById('checkConflictsBtn').addEventListener('click', function() {
+                const modal = new bootstrap.Modal(document.getElementById('conflictModal'));
+                modal.show();
+                
+                const container = document.getElementById('conflictResult');
+                container.innerHTML = `
+                    <div class="text-center py-4">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Загрузка...</span>
+                        </div>
+                        <p class="mt-2 text-muted">Проверка конфликтов...</p>
+                    </div>
+                `;
+                
+                const classId = document.getElementById('filterClass').value;
+                const templateName = document.getElementById('filterTemplate').value;
+                
+                if (!classId || classId === '0') {
+                    container.innerHTML = `
+                        <div class="alert alert-warning">
+                            <i class="bi bi-exclamation-triangle"></i> 
+                            Сначала загрузите расписание (выберите класс и шаблон)
+                        </div>
+                    `;
+                    return;
+                }
+                
+                const formData = new FormData();
+                formData.append('action', 'check_all_conflicts');
+                formData.append('class_id', classId);
+                formData.append('template_name', templateName);
+                
+                ajaxRequest(formData, function(result) {
+                    if (result.success && result.data) {
+                        const conflicts = result.data.conflicts || [];
+                        const totalStudents = result.data.total_students || 0;
+                        const studentsWithConflicts = result.data.students_with_conflicts || 0;
+                        
+                        if (conflicts.length === 0) {
+                            container.innerHTML = `
+                                <div class="alert alert-success">
+                                    <i class="bi bi-check-circle"></i> 
+                                    Конфликтов не найдено! Все ${totalStudents} учеников имеют корректное расписание.
+                                </div>
+                            `;
+                            return;
+                        }
+                        
+                        let html = `
+                            <div class="alert alert-danger">
+                                <i class="bi bi-exclamation-triangle"></i> 
+                                Найдено <strong>${studentsWithConflicts}</strong> учеников с конфликтами из ${totalStudents} всего
+                            </div>
+                        `;
+                        
+                        conflicts.forEach(function(item) {
+                            const student = item.student;
+                            const studentConflicts = item.conflicts;
+                            
+                            html += `
+                                <div class="conflict-item">
+                                    <div class="conflict-header">
+                                        <span class="conflict-student">
+                                            <i class="bi bi-person"></i> 
+                                            ${escapeHtml(student.last_name + ' ' + student.first_name + (student.patronymic ? ' ' + student.patronymic : ''))}
+                                            <span class="badge bg-secondary ms-2">${student.class_number} кл.</span>
+                                        </span>
+                                        <span class="conflict-time">
+                                            <i class="bi bi-exclamation-triangle text-danger"></i> 
+                                            ${studentConflicts.length} конфликт${studentConflicts.length > 1 ? 'ов' : ''}
+                                        </span>
+                                    </div>
+                            `;
+                            
+                            studentConflicts.forEach(function(conflict) {
+                                const dayName = ['', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'][conflict.day_of_week] || conflict.day_of_week;
+                                
+                                html += `
+                                    <div class="mt-2">
+                                        <div class="text-muted small mb-1">
+                                            <i class="bi bi-clock"></i> ${dayName}, ${conflict.start_time.substring(0,5)}-${conflict.end_time.substring(0,5)}
+                                        </div>
+                                `;
+                                
+                                conflict.lessons.forEach(function(lesson, idx) {
+                                    const isFirst = idx === 0;
+                                    html += `
+                                        <div class="lesson-item ${isFirst ? '' : 'conflict-lesson'}">
+                                            <div class="lesson-info">
+                                                <div class="subject">${escapeHtml(lesson.subject_name || '—')}</div>
+                                                <div class="teacher">
+                                                    <i class="bi bi-person"></i> 
+                                                    ${escapeHtml(lesson.teacher_last_name || '')} ${escapeHtml(lesson.teacher_first_name || '')}
+                                                </div>
+                                                ${lesson.room_name ? `<div class="room"><i class="bi bi-door-closed"></i> ${escapeHtml(lesson.room_name)}</div>` : ''}
+                                                ${lesson.subgroup_name ? `<div class="subgroup"><i class="bi bi-layers"></i> ${escapeHtml(lesson.subgroup_name)}</div>` : ''}
+                                                ${lesson.group_name ? `<div class="group-name"><i class="bi bi-people"></i> ${escapeHtml(lesson.group_name)}</div>` : ''}
+                                                ${isFirst ? '' : '<div class="text-danger small"><i class="bi bi-exclamation-triangle"></i> КОНФЛИКТ!</div>'}
+                                            </div>
+                                            <div class="lesson-actions">
+                                                <button class="btn btn-sm btn-outline-danger" onclick="removeGroupFromCell(${lesson.schedule_id})" title="Удалить группу с этого урока">
+                                                    <i class="bi bi-x-circle"></i>
+                                                </button>
+                                                <button class="btn btn-sm btn-outline-info" onclick="openEditGroupModalFromConflict(${lesson.group_id})" title="Редактировать группу">
+                                                    <i class="bi bi-pencil"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    `;
+                                });
+                                
+                                html += `</div>`;
+                            });
+                            
+                            html += `</div>`;
+                        });
+                        
+                        container.innerHTML = html;
+                    } else {
+                        container.innerHTML = `
+                            <div class="alert alert-danger">
+                                <i class="bi bi-exclamation-triangle"></i> 
+                                ${result.message || 'Ошибка проверки конфликтов'}
+                            </div>
+                        `;
+                    }
+                });
+            });
+
+            // ============ Удаление группы с ячейки ============
+            window.removeGroupFromCell = function(scheduleId) {
+                if (!confirm('Удалить группу с этой ячейки для устранения конфликта?')) return;
+                
+                const formData = new FormData();
+                formData.append('action', 'remove_group_from_cell');
+                formData.append('schedule_id', scheduleId);
+                
+                ajaxRequest(formData, function(result) {
+                    if (result.success) {
+                        // Обновляем список конфликтов
+                        document.getElementById('checkConflictsBtn').click();
+                        showToast('Группа удалена с ячейки', 'success');
+                    }
+                });
+            };
+
+            // ============ Открыть редактирование группы из конфликта ============
+            window.openEditGroupModalFromConflict = function(groupId) {
+                // Закрываем модальное окно конфликтов
+                const conflictModal = bootstrap.Modal.getInstance(document.getElementById('conflictModal'));
+                if (conflictModal) conflictModal.hide();
+                
+                // Открываем редактирование группы
+                openEditGroupModal(groupId);
+            };
+
+            // ============ Единый Drag and Drop ============
             let dragSource = null;
             let dragData = null;
             let ghostElement = null;
 
+            // Обработчик dragstart для ячеек
             document.addEventListener('dragstart', function(e) {
-                const groupItem = e.target.closest('.group-item');
-                if (groupItem) {
+                // Проверяем, что это не группа из панели (у них свои обработчики)
+                if (e.target.closest('.group-item')) {
                     return;
                 }
                 
@@ -3593,6 +4031,7 @@ function getTeacherFullName($teacher) {
                 dragSource = cell;
             });
 
+            // Обработчик dragend
             document.addEventListener('dragend', function(e) {
                 if (ghostElement) {
                     ghostElement.remove();
@@ -3609,10 +4048,12 @@ function getTeacherFullName($teacher) {
                 });
             });
 
+            // Обработчик dragover (единый)
             document.addEventListener('dragover', function(e) {
                 e.preventDefault();
                 e.dataTransfer.dropEffect = 'copy';
                 
+                // Обновляем позицию ghost элемента
                 if (ghostElement) {
                     ghostElement.style.left = (e.clientX + 15) + 'px';
                     ghostElement.style.top = (e.clientY + 15) + 'px';
@@ -3622,16 +4063,21 @@ function getTeacherFullName($teacher) {
                 document.querySelectorAll('.cell-content.drag-over').forEach(function(el) {
                     if (el !== cell) el.classList.remove('drag-over');
                 });
+                
                 if (cell) {
+                    // Проверяем, есть ли данные для перетаскивания
                     try {
                         const data = JSON.parse(e.dataTransfer.getData('text/plain'));
                         if (data && (data.type === 'cell' || data.type === 'group' || data.type === 'group_from_cell')) {
                             cell.classList.add('drag-over');
                         }
-                    } catch (err) {}
+                    } catch (err) {
+                        // Игнорируем ошибки
+                    }
                 }
             });
 
+            // Обработчик drop (единый)
             document.addEventListener('drop', function(e) {
                 e.preventDefault();
                 
@@ -3654,6 +4100,7 @@ function getTeacherFullName($teacher) {
                     const data = JSON.parse(e.dataTransfer.getData('text/plain'));
                     if (!data) return;
                     
+                    // Обработка группы из панели или из ячейки
                     if (data.type === 'group' || data.type === 'group_from_cell') {
                         const scheduleId = cell.getAttribute('data-schedule-id');
                         if (!scheduleId) {
@@ -3672,12 +4119,15 @@ function getTeacherFullName($teacher) {
                             if (result.success && result.data) {
                                 updateCellDisplay(cell, result.data);
                                 showToast('Группа "' + data.name + '" назначена на ячейку', 'success');
+                            } else {
+                                showToast(result.message || 'Ошибка назначения группы', 'danger');
                             }
                             cell.classList.remove('cell-updating');
                         });
                         return;
                     }
                     
+                    // Обработка копирования ячейки
                     if (data.type === 'cell') {
                         const targetId = cell.getAttribute('data-schedule-id');
                         if (!targetId) {
@@ -3701,6 +4151,8 @@ function getTeacherFullName($teacher) {
                             if (result.success && result.data) {
                                 updateCellDisplay(cell, result.data);
                                 showToast('Информация скопирована в ячейку', 'success');
+                            } else {
+                                showToast(result.message || 'Ошибка копирования', 'danger');
                             }
                             cell.classList.remove('cell-updating');
                         });
