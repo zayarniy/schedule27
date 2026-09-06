@@ -38,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $error = 'Введите название кабинета';
         }
     }
-    
+
     // Редактирование кабинета
     elseif ($_POST['action'] === 'edit') {
         $id = intval($_POST['id'] ?? 0);
@@ -58,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $error = 'Заполните все поля';
         }
     }
-    
+
     // Удаление кабинета
     elseif ($_POST['action'] === 'delete' && isset($_POST['id'])) {
         $id = intval($_POST['id']);
@@ -73,14 +73,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             }
         }
     }
-    
+
     // Массовое удаление (ИСПРАВЛЕНО)
     elseif ($_POST['action'] === 'delete_multiple' && isset($_POST['ids'])) {
         // ids приходит как строка с запятыми, разделяем
         $idsString = $_POST['ids'] ?? '';
         $ids = array_map('intval', explode(',', $idsString));
-        $ids = array_filter($ids, function($id) { return $id > 0; });
-        
+        $ids = array_filter($ids, function ($id) {
+            return $id > 0; });
+
         if (!empty($ids)) {
             $placeholders = implode(',', array_fill(0, count($ids), '?'));
             try {
@@ -94,12 +95,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $error = 'Не выбраны кабинеты для удаления';
         }
     }
-    
+
     // Импорт CSV
     elseif ($_POST['action'] === 'import' && isset($_FILES['csv_file']) && $_FILES['csv_file']['error'] === UPLOAD_ERR_OK) {
         $file = $_FILES['csv_file'];
         $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        
+
         if ($extension !== 'csv') {
             $error = 'Пожалуйста, загрузите файл в формате CSV';
         } else {
@@ -108,16 +109,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $firstLine = fgets($handle);
                 rewind($handle);
                 $delimiter = detectCsvDelimiter($firstLine);
-                
+
                 $imported = 0;
                 $skipped = 0;
                 $errors = [];
-                
+
                 while (($data = fgetcsv($handle, 1000, $delimiter)) !== false) {
                     if (empty(array_filter($data))) {
                         continue;
                     }
-                    
+
                     $name = trim($data[0] ?? '');
                     if (!empty($name)) {
                         try {
@@ -134,7 +135,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     }
                 }
                 fclose($handle);
-                
+
                 $message = "Импорт завершён: добавлено $imported кабинетов";
                 if ($skipped > 0) {
                     $message .= ", пропущено (уже существуют): $skipped";
@@ -157,17 +158,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 // ============================================
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
     $rooms = $db->fetchAll("SELECT name FROM rooms ORDER BY name");
-    
+
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="rooms_' . date('Y-m-d') . '.csv"');
-    
+
     $output = fopen('php://output', 'w');
     fputcsv($output, ['Название кабинета']);
-    
+
     foreach ($rooms as $room) {
         fputcsv($output, [$room['name']]);
     }
-    
+
     fclose($output);
     exit;
 }
@@ -180,7 +181,8 @@ $rooms = $db->fetchAll("SELECT * FROM rooms ORDER BY name");
 // ============================================
 // Вспомогательная функция для определения разделителя CSV
 // ============================================
-function detectCsvDelimiter($line) {
+function detectCsvDelimiter($line)
+{
     $delimiters = [',', ';', "\t", '|'];
     $counts = [];
     foreach ($delimiters as $delimiter) {
@@ -192,6 +194,7 @@ function detectCsvDelimiter($line) {
 ?>
 <!DOCTYPE html>
 <html lang="ru">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -199,50 +202,99 @@ function detectCsvDelimiter($line) {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <style>
-        :root { --primary-color: #0d6efd; --sidebar-width: 250px; }
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8f9fa; }
-        
-        .navbar-brand { font-weight: 700; font-size: 1.2rem; }
-        .navbar-brand i { color: #0d6efd; }
-        
+        :root {
+            --primary-color: #0d6efd;
+            --sidebar-width: 250px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f8f9fa;
+        }
+
+        .navbar-brand {
+            font-weight: 700;
+            font-size: 1.2rem;
+        }
+
+        .navbar-brand i {
+            color: #0d6efd;
+        }
+
         .sidebar {
-            position: fixed; top: 56px; left: 0; bottom: 0;
-            width: var(--sidebar-width); background: #fff;
-            border-right: 1px solid #dee2e6; padding: 20px 0;
-            overflow-y: auto; transition: transform 0.3s ease; z-index: 1000;
+            position: fixed;
+            top: 56px;
+            left: 0;
+            bottom: 0;
+            width: var(--sidebar-width);
+            background: #fff;
+            border-right: 1px solid #dee2e6;
+            padding: 20px 0;
+            overflow-y: auto;
+            transition: transform 0.3s ease;
+            z-index: 1000;
         }
+
         .sidebar .nav-link {
-            color: #495057; padding: 10px 20px; border-radius: 0;
-            transition: all 0.2s; display: flex; align-items: center; gap: 10px;
+            color: #495057;
+            padding: 10px 20px;
+            border-radius: 0;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 10px;
         }
-        .sidebar .nav-link:hover { background-color: #e9ecef; color: var(--primary-color); }
-        .sidebar .nav-link.active { background-color: var(--primary-color); color: #fff; }
-        .sidebar .nav-link i { font-size: 1.2rem; width: 24px; text-align: center; }
-        
+
+        .sidebar .nav-link:hover {
+            background-color: #e9ecef;
+            color: var(--primary-color);
+        }
+
+        .sidebar .nav-link.active {
+            background-color: var(--primary-color);
+            color: #fff;
+        }
+
+        .sidebar .nav-link i {
+            font-size: 1.2rem;
+            width: 24px;
+            text-align: center;
+        }
+
         .main-content {
-            margin-left: var(--sidebar-width); padding: 20px;
-            margin-top: 56px; min-height: calc(100vh - 56px);
+            margin-left: var(--sidebar-width);
+            padding: 20px;
+            margin-top: 56px;
+            min-height: calc(100vh - 56px);
         }
-        
+
         .room-card {
             transition: all 0.2s;
             border: 1px solid #e9ecef;
         }
+
         .room-card:hover {
             transform: translateY(-3px);
-            box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
         }
+
         .room-card .room-icon {
             font-size: 2.5rem;
             color: #6c757d;
             opacity: 0.5;
         }
+
         .room-card .room-name {
             font-size: 1.1rem;
             font-weight: 600;
         }
-        
+
         .stat-badge {
             background: #f8f9fa;
             padding: 4px 12px;
@@ -250,21 +302,46 @@ function detectCsvDelimiter($line) {
             font-size: 0.8rem;
             color: #6c757d;
         }
-        
+
         @media (max-width: 768px) {
-            .sidebar { transform: translateX(-100%); }
-            .sidebar.show { transform: translateX(0); }
-            .main-content { margin-left: 0; padding: 15px; }
-            .navbar-toggler { border: none; padding: 0.5rem; }
-            .navbar-toggler:focus { box-shadow: none; }
+            .sidebar {
+                transform: translateX(-100%);
+            }
+
+            .sidebar.show {
+                transform: translateX(0);
+            }
+
+            .main-content {
+                margin-left: 0;
+                padding: 15px;
+            }
+
+            .navbar-toggler {
+                border: none;
+                padding: 0.5rem;
+            }
+
+            .navbar-toggler:focus {
+                box-shadow: none;
+            }
         }
-        
+
         .sidebar-overlay {
-            display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-            background: rgba(0,0,0,0.4); z-index: 999;
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.4);
+            z-index: 999;
         }
-        .sidebar-overlay.show { display: block; }
-        
+
+        .sidebar-overlay.show {
+            display: block;
+        }
+
         .csv-import-drop {
             border: 2px dashed #dee2e6;
             border-radius: 12px;
@@ -273,33 +350,44 @@ function detectCsvDelimiter($line) {
             transition: all 0.3s;
             cursor: pointer;
         }
+
         .csv-import-drop:hover,
         .csv-import-drop.dragover {
             border-color: var(--primary-color);
             background: rgba(13, 110, 253, 0.05);
         }
+
         .csv-import-drop i {
             font-size: 2.5rem;
             color: #6c757d;
         }
-        
+
         .fade-in {
             animation: fadeIn 0.3s ease;
         }
+
         @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
-        
+
         .table-actions {
             background: #fff;
             border-radius: 12px;
             padding: 16px;
             margin-bottom: 20px;
-            box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
         }
     </style>
 </head>
+
 <body>
     <!-- Navbar -->
     <nav class="navbar navbar-light bg-white shadow-sm fixed-top">
@@ -321,42 +409,24 @@ function detectCsvDelimiter($line) {
     <!-- Сайдбар -->
     <div class="sidebar" id="sidebar">
         <nav class="nav flex-column">
-        <nav class="nav flex-column">
-            <a href="dashboard.html" class="nav-link active">
-                <i class="bi bi-house"></i> Главная
-            </a>
-            <a href="teachers.php" class="nav-link">
-                <i class="bi bi-person-badge"></i> Учителя
-            </a>
-            <a href="students.php" class="nav-link">
-                <i class="bi bi-person-rolodex"></i> Ученики
-            </a>
-            <a href="classes.php" class="nav-link">
-                <i class="bi bi-building"></i> Классы
-            </a>
-            <a href="subgroups.php" class="nav-link">
-                <i class="bi bi-layers"></i> Подгруппы
-            </a>
-            <a href="schedule.php" class="nav-link">
-                <i class="bi bi-table"></i> Расписание
-            </a>
-            <a href="rooms.php" class="nav-link">
-                <i class="bi bi-door-closed"></i> Кабинеты
-            </a>
-            <a href="subjects.php" class="nav-link">
-                <i class="bi bi-book"></i> Предметы
-            </a>
-            <a href="lesson_templates.php" class="nav-link">
-                <i class="bi bi-book"></i> Уроки
-            </a>
+            <a href="dashboard.html" class="nav-link active"><i class="bi bi-house"></i> Главная</a>
+            <a href="teachers.php" class="nav-link"><i class="bi bi-person-badge"></i> Учителя</a>
+            <a href="students.php" class="nav-link"><i class="bi bi-person-rolodex"></i> Ученики</a>
+            <a href="classes.php" class="nav-link"><i class="bi bi-building"></i> Классы</a>
+            <a href="subgroups.php" class="nav-link"><i class="bi bi-layers"></i> Подгруппы</a>
+            <a href="schedule.php" class="nav-link"><i class="bi bi-table"></i> Расписание</a>
+            <a href="groups.php" class="nav-link"><i class="bi bi-table"></i> Группы</a>
+            <a href="rooms.php" class="nav-link"><i class="bi bi-door-closed"></i> Кабинеты</a>
+            <a href="subjects.php" class="nav-link"><i class="bi bi-book"></i> Предметы</a>
+            <a href="lesson_templates.php" class="nav-link"><i class="bi bi-book"></i> Уроки</a>
             <hr class="mx-3">
-            <a href="reports.php" class="nav-link">
+            <a href="view_schedule.php" class="nav-link"><i class="bi bi-eye"></i> Просмотр расписания</a>
+            <!--<a href="reports.php" class="nav-link">
                 <i class="bi bi-file-earmark-text"></i> Отчёты
-            </a>
+            </a>-->
+            <a href="backup.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Резервные копии</a>
         </nav>
-            <hr class="mx-3">
-            <a href="reports.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Отчёты</a>
-        </nav>
+
     </div>
 
     <!-- Основное содержимое -->
@@ -383,7 +453,7 @@ function detectCsvDelimiter($line) {
                     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                 </div>
             <?php endif; ?>
-            
+
             <?php if (isset($error)): ?>
                 <div class="alert alert-danger alert-dismissible fade show" role="alert">
                     <?= $error ?>
@@ -393,22 +463,23 @@ function detectCsvDelimiter($line) {
 
             <!-- Bulk Actions -->
             <?php if (!empty($rooms)): ?>
-            <div class="table-actions">
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="selectAll">
-                        <label class="form-check-label small" for="selectAll">Выбрать все</label>
+                <div class="table-actions">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="selectAll">
+                            <label class="form-check-label small" for="selectAll">Выбрать все</label>
+                        </div>
+                        <form method="POST" class="d-inline" id="bulkDeleteForm"
+                            onsubmit="return confirm('Удалить выбранные кабинеты?')">
+                            <input type="hidden" name="action" value="delete_multiple">
+                            <input type="hidden" name="ids" id="bulkIds" value="">
+                            <button type="submit" class="btn btn-outline-danger btn-sm" id="bulkDeleteBtn" disabled>
+                                <i class="bi bi-trash"></i> Удалить выбранные
+                            </button>
+                        </form>
+                        <span class="text-muted small ms-auto" id="selectedCount">Выбрано: 0</span>
                     </div>
-                    <form method="POST" class="d-inline" id="bulkDeleteForm" onsubmit="return confirm('Удалить выбранные кабинеты?')">
-                        <input type="hidden" name="action" value="delete_multiple">
-                        <input type="hidden" name="ids" id="bulkIds" value="">
-                        <button type="submit" class="btn btn-outline-danger btn-sm" id="bulkDeleteBtn" disabled>
-                            <i class="bi bi-trash"></i> Удалить выбранные
-                        </button>
-                    </form>
-                    <span class="text-muted small ms-auto" id="selectedCount">Выбрано: 0</span>
                 </div>
-            </div>
             <?php endif; ?>
 
             <!-- Список кабинетов -->
@@ -426,11 +497,9 @@ function detectCsvDelimiter($line) {
                                     <h5 class="card-title mt-2 mb-0"><?= htmlspecialchars($room['name']) ?></h5>
                                     <small class="text-muted">ID: <?= $room['id'] ?></small>
                                     <div class="mt-2 d-flex gap-1">
-                                        <button class="btn btn-outline-primary btn-sm" 
-                                                data-bs-toggle="modal" 
-                                                data-bs-target="#editRoomModal"
-                                                data-id="<?= $room['id'] ?>"
-                                                data-name="<?= htmlspecialchars($room['name']) ?>">
+                                        <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal"
+                                            data-bs-target="#editRoomModal" data-id="<?= $room['id'] ?>"
+                                            data-name="<?= htmlspecialchars($room['name']) ?>">
                                             <i class="bi bi-pencil"></i>
                                         </button>
                                         <form method="POST" class="d-inline" onsubmit="return confirm('Удалить кабинет?')">
@@ -441,8 +510,8 @@ function detectCsvDelimiter($line) {
                                             </button>
                                         </form>
                                         <div class="form-check mt-1">
-                                            <input class="form-check-input room-checkbox" type="checkbox" 
-                                                   name="room_ids[]" value="<?= $room['id'] ?>">
+                                            <input class="form-check-input room-checkbox" type="checkbox" name="room_ids[]"
+                                                value="<?= $room['id'] ?>">
                                         </div>
                                     </div>
                                 </div>
@@ -467,8 +536,8 @@ function detectCsvDelimiter($line) {
                         <input type="hidden" name="action" value="add">
                         <div class="mb-3">
                             <label for="roomName" class="form-label">Название кабинета</label>
-                            <input type="text" class="form-control" id="roomName" name="name" 
-                                   placeholder="Например: 101 или Хим.лаб." required autofocus>
+                            <input type="text" class="form-control" id="roomName" name="name"
+                                placeholder="Например: 101 или Хим.лаб." required autofocus>
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -517,7 +586,7 @@ function detectCsvDelimiter($line) {
                     </div>
                     <div class="modal-body">
                         <input type="hidden" name="action" value="import">
-                        
+
                         <div class="csv-import-drop" id="dropZone">
                             <i class="bi bi-file-earmark-spreadsheet"></i>
                             <p class="mt-2 mb-0"><strong>Перетащите CSV-файл сюда</strong></p>
@@ -530,7 +599,7 @@ function detectCsvDelimiter($line) {
                                 </button>
                             </div>
                         </div>
-                        
+
                         <div class="mt-3">
                             <p class="text-muted small mb-1"><i class="bi bi-info-circle"></i> Формат CSV:</p>
                             <ul class="text-muted small">
@@ -557,7 +626,7 @@ function detectCsvDelimiter($line) {
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        (function() {
+        (function () {
             'use strict';
 
             // ============ Navigation ============
@@ -582,15 +651,15 @@ function detectCsvDelimiter($line) {
                 overlay.addEventListener('click', closeMenu);
             }
 
-            document.querySelectorAll('.sidebar .nav-link').forEach(function(link) {
-                link.addEventListener('click', function() {
+            document.querySelectorAll('.sidebar .nav-link').forEach(function (link) {
+                link.addEventListener('click', function () {
                     if (window.innerWidth < 768) {
                         closeMenu();
                     }
                 });
             });
 
-            window.addEventListener('resize', function() {
+            window.addEventListener('resize', function () {
                 if (window.innerWidth >= 768) {
                     closeMenu();
                 }
@@ -599,11 +668,11 @@ function detectCsvDelimiter($line) {
             // ============ Edit Modal ============
             const editModal = document.getElementById('editRoomModal');
             if (editModal) {
-                editModal.addEventListener('show.bs.modal', function(event) {
+                editModal.addEventListener('show.bs.modal', function (event) {
                     const button = event.relatedTarget;
                     const id = button.getAttribute('data-id');
                     const name = button.getAttribute('data-name');
-                    
+
                     document.getElementById('editRoomId').value = id;
                     document.getElementById('roomNameEdit').value = name;
                 });
@@ -619,32 +688,32 @@ function detectCsvDelimiter($line) {
             function updateBulkActions() {
                 const checked = document.querySelectorAll('.room-checkbox:checked');
                 const count = checked.length;
-                
+
                 if (selectedCount) {
                     selectedCount.textContent = 'Выбрано: ' + count;
                 }
-                
+
                 if (bulkDeleteBtn) {
                     bulkDeleteBtn.disabled = count === 0;
                 }
-                
+
                 // Собираем ID выбранных кабинетов в строку через запятую
-                const ids = Array.from(checked).map(function(cb) { return cb.value; });
+                const ids = Array.from(checked).map(function (cb) { return cb.value; });
                 if (bulkIds) {
                     bulkIds.value = ids.join(',');
                 }
             }
 
             if (selectAll) {
-                selectAll.addEventListener('change', function() {
-                    checkboxes.forEach(function(cb) {
+                selectAll.addEventListener('change', function () {
+                    checkboxes.forEach(function (cb) {
                         cb.checked = selectAll.checked;
                     });
                     updateBulkActions();
                 });
             }
 
-            checkboxes.forEach(function(cb) {
+            checkboxes.forEach(function (cb) {
                 cb.addEventListener('change', updateBulkActions);
             });
 
@@ -660,24 +729,24 @@ function detectCsvDelimiter($line) {
             const importBtn = document.getElementById('importBtn');
 
             if (dropZone) {
-                dropZone.addEventListener('click', function() {
+                dropZone.addEventListener('click', function () {
                     fileInput.click();
                 });
 
-                dropZone.addEventListener('dragover', function(e) {
+                dropZone.addEventListener('dragover', function (e) {
                     e.preventDefault();
                     this.classList.add('dragover');
                 });
 
-                dropZone.addEventListener('dragleave', function(e) {
+                dropZone.addEventListener('dragleave', function (e) {
                     e.preventDefault();
                     this.classList.remove('dragover');
                 });
 
-                dropZone.addEventListener('drop', function(e) {
+                dropZone.addEventListener('drop', function (e) {
                     e.preventDefault();
                     this.classList.remove('dragover');
-                    
+
                     if (e.dataTransfer.files.length > 0) {
                         const file = e.dataTransfer.files[0];
                         if (file.name.toLowerCase().endsWith('.csv')) {
@@ -691,7 +760,7 @@ function detectCsvDelimiter($line) {
             }
 
             if (fileInput) {
-                fileInput.addEventListener('change', function() {
+                fileInput.addEventListener('change', function () {
                     if (this.files.length > 0) {
                         handleFileSelect(this.files[0]);
                     }
@@ -705,7 +774,7 @@ function detectCsvDelimiter($line) {
             }
 
             if (removeFile) {
-                removeFile.addEventListener('click', function() {
+                removeFile.addEventListener('click', function () {
                     fileInput.value = '';
                     fileInfo.classList.add('d-none');
                     importBtn.disabled = true;
@@ -713,8 +782,8 @@ function detectCsvDelimiter($line) {
             }
 
             // ============ Auto-dismiss alerts after 5 seconds ============
-            setTimeout(function() {
-                document.querySelectorAll('.alert-dismissible').forEach(function(alert) {
+            setTimeout(function () {
+                document.querySelectorAll('.alert-dismissible').forEach(function (alert) {
                     const closeBtn = alert.querySelector('.btn-close');
                     if (closeBtn) {
                         closeBtn.click();
@@ -725,4 +794,5 @@ function detectCsvDelimiter($line) {
         })();
     </script>
 </body>
+
 </html>

@@ -492,16 +492,22 @@ function detectCsvDelimiter($line) {
     <!-- Sidebar -->
     <div class="sidebar" id="sidebar">
         <nav class="nav flex-column">
-            <a href="dashboard.html" class="nav-link"><i class="bi bi-house"></i> Главная</a>
+            <a href="dashboard.html" class="nav-link active"><i class="bi bi-house"></i> Главная</a>
             <a href="teachers.php" class="nav-link"><i class="bi bi-person-badge"></i> Учителя</a>
             <a href="students.php" class="nav-link"><i class="bi bi-person-rolodex"></i> Ученики</a>
-            <a href="classes.php" class="nav-link active"><i class="bi bi-building"></i> Классы</a>
+            <a href="classes.php" class="nav-link"><i class="bi bi-building"></i> Классы</a>
             <a href="subgroups.php" class="nav-link"><i class="bi bi-layers"></i> Подгруппы</a>
             <a href="schedule.php" class="nav-link"><i class="bi bi-table"></i> Расписание</a>
+            <a href="groups.php" class="nav-link"><i class="bi bi-table"></i> Группы</a>
             <a href="rooms.php" class="nav-link"><i class="bi bi-door-closed"></i> Кабинеты</a>
             <a href="subjects.php" class="nav-link"><i class="bi bi-book"></i> Предметы</a>
+            <a href="lesson_templates.php" class="nav-link"><i class="bi bi-book"></i> Уроки</a>
             <hr class="mx-3">
-            <a href="reports.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Отчёты</a>
+            <a href="view_schedule.php" class="nav-link"><i class="bi bi-eye"></i> Просмотр расписания</a>
+            <!--<a href="reports.php" class="nav-link">
+                <i class="bi bi-file-earmark-text"></i> Отчёты
+            </a>-->
+            <a href="backup.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Резервные копии</a>
         </nav>
     </div>
 

@@ -23,10 +23,10 @@ $templates = $db->fetchAll("SELECT DISTINCT name FROM lesson_templates ORDER BY 
 // ============================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['ajax'] === '1') {
     header('Content-Type: application/json');
-    
+
     $action = $_POST['action'] ?? '';
     $response = ['success' => false, 'message' => '', 'data' => null];
-    
+
     try {
         // Создание расписания
         if ($action === 'create_schedule') {
@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
             $class_id = intval($_POST['class_id'] ?? 0);
             $template_name = trim($_POST['template_name'] ?? '');
             $subgroups = isset($_POST['subgroups']) ? json_decode($_POST['subgroups'], true) : [];
-            
+
             if (empty($name) || $class_id <= 0 || empty($template_name) || empty($subgroups)) {
                 $response['message'] = 'Заполните все поля';
             } else {
@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                     "SELECT * FROM lesson_templates WHERE name = :name ORDER BY day_of_week, lesson_order",
                     ['name' => $template_name]
                 );
-                
+
                 if (empty($lessons)) {
                     $response['message'] = 'В шаблоне нет уроков';
                 } else {
@@ -54,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                                 "SELECT id FROM schedule WHERE template_id = :template_id AND subgroup_id = :subgroup_id",
                                 ['template_id' => $lesson['id'], 'subgroup_id' => $subgroup_id]
                             );
-                            
+
                             if (!$exists) {
                                 $db->insert('schedule', [
                                     'template_id' => $lesson['id'],
@@ -71,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                             }
                         }
                     }
-                    
+
                     $schedule_info = [
                         'name' => $name,
                         'class_id' => $class_id,
@@ -79,9 +79,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                         'subgroups' => $subgroups,
                         'created' => date('Y-m-d H:i:s')
                     ];
-                    
+
                     $_SESSION['schedule2_last'] = $schedule_info;
-                    
+
                     $response['success'] = true;
                     $response['message'] = "Расписание успешно создано! Добавлено $saved занятий";
                     if ($skipped > 0) {
@@ -91,12 +91,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 }
             }
         }
-        
+
         // Получение расписания
         elseif ($action === 'get_schedule') {
             $class_id = intval($_POST['class_id'] ?? 0);
             $template_name = trim($_POST['template_name'] ?? '');
-            
+
             if ($class_id <= 0 || empty($template_name)) {
                 $response['message'] = 'Неверные параметры';
             } else {
@@ -104,21 +104,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                     "SELECT * FROM subgroups WHERE class_id = :class_id ORDER BY name",
                     ['class_id' => $class_id]
                 );
-                
+
                 $lessons = $db->fetchAll(
                     "SELECT * FROM lesson_templates WHERE name = :name ORDER BY day_of_week, lesson_order",
                     ['name' => $template_name]
                 );
-                
+
                 if (empty($subgroups) || empty($lessons)) {
                     $response['message'] = 'Нет данных для отображения';
                 } else {
                     $subgroup_ids = array_column($subgroups, 'id');
                     $template_ids = array_column($lessons, 'id');
-                    
+
                     $sub_placeholders = implode(',', array_fill(0, count($subgroup_ids), '?'));
                     $temp_placeholders = implode(',', array_fill(0, count($template_ids), '?'));
-                    
+
                     $schedule_data = $db->fetchAll("
                         SELECT 
                             s.*,
@@ -138,13 +138,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                         WHERE s.template_id IN ($temp_placeholders) 
                         AND s.subgroup_id IN ($sub_placeholders)
                     ", array_merge($template_ids, $subgroup_ids));
-                    
+
                     $schedule_indexed = [];
                     foreach ($schedule_data as $row) {
                         $key = $row['template_id'] . '_' . $row['subgroup_id'];
                         $schedule_indexed[$key] = $row;
                     }
-                    
+
                     $response['success'] = true;
                     $response['data'] = [
                         'subgroups' => $subgroups,
@@ -163,7 +163,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 }
             }
         }
-        
+
         // Обновление ячейки
         elseif ($action === 'update_cell') {
             $schedule_id = intval($_POST['schedule_id'] ?? 0);
@@ -172,7 +172,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
             $room_id = !empty($_POST['room_id']) ? intval($_POST['room_id']) : null;
             $student_group_id = !empty($_POST['student_group_id']) ? intval($_POST['student_group_id']) : null;
             $additional_info = trim($_POST['additional_info'] ?? '');
-            
+
             if ($schedule_id <= 0) {
                 $response['message'] = 'Неверный ID записи';
             } else {
@@ -183,7 +183,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                     'student_group_id' => $student_group_id,
                     'additional_info' => $additional_info ?: null
                 ], 'id = :id', ['id' => $schedule_id]);
-                
+
                 $updated = $db->fetchOne("
                     SELECT 
                         s.*,
@@ -202,18 +202,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                     LEFT JOIN student_groups sg ON s.student_group_id = sg.id
                     WHERE s.id = :id
                 ", ['id' => $schedule_id]);
-                
+
                 $response['success'] = true;
                 $response['message'] = 'Ячейка обновлена';
                 $response['data'] = $updated;
             }
         }
-        
+
         // Копирование ячейки
         elseif ($action === 'copy_cell') {
             $source_id = intval($_POST['source_id'] ?? 0);
             $target_id = intval($_POST['target_id'] ?? 0);
-            
+
             if ($source_id <= 0 || $target_id <= 0) {
                 $response['message'] = 'Неверные ID записей';
             } else {
@@ -228,7 +228,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                         'student_group_id' => $source['student_group_id'],
                         'additional_info' => $source['additional_info']
                     ], 'id = :id', ['id' => $target_id]);
-                    
+
                     $updated = $db->fetchOne("
                         SELECT 
                             s.*,
@@ -247,14 +247,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                         LEFT JOIN student_groups sg ON s.student_group_id = sg.id
                         WHERE s.id = :id
                     ", ['id' => $target_id]);
-                    
+
                     $response['success'] = true;
                     $response['message'] = 'Информация скопирована в ячейку';
                     $response['data'] = $updated;
                 }
             }
         }
-        
+
         // Получение данных учителя
         elseif ($action === 'get_teacher_data') {
             $teacher_id = intval($_POST['teacher_id'] ?? 0);
@@ -264,7 +264,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 $teacher = $db->fetchOne("
                     SELECT main_room_id FROM teachers WHERE id = :id
                 ", ['id' => $teacher_id]);
-                
+
                 $subjects = $db->fetchAll("
                     SELECT s.id, s.name 
                     FROM teacher_subjects ts
@@ -272,7 +272,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                     WHERE ts.teacher_id = :teacher_id
                     ORDER BY s.name
                 ", ['teacher_id' => $teacher_id]);
-                
+
                 $response['success'] = true;
                 $response['data'] = [
                     'main_room_id' => $teacher ? $teacher['main_room_id'] : null,
@@ -280,7 +280,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 ];
             }
         }
-        
+
         // Получение всех групп
         elseif ($action === 'get_all_groups') {
             $groups = $db->fetchAll("
@@ -294,7 +294,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 GROUP BY g.id
                 ORDER BY g.name
             ");
-            
+
             $groups_with_students = [];
             foreach ($groups as $group) {
                 $students = $db->fetchAll("
@@ -304,7 +304,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                     WHERE sgm.group_id = :group_id
                     ORDER BY s.last_name, s.first_name
                 ", ['group_id' => $group['id']]);
-                
+
                 $groups_with_students[] = [
                     'id' => $group['id'],
                     'name' => $group['name'],
@@ -313,15 +313,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                     'students' => $students
                 ];
             }
-            
+
             $response['success'] = true;
             $response['data'] = $groups_with_students;
         }
-        
+
         // Получение групп по классу
         elseif ($action === 'get_groups_by_class') {
             $class_id = intval($_POST['class_id'] ?? 0);
-            
+
             $sql = "
                 SELECT 
                     g.id, 
@@ -332,19 +332,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 LEFT JOIN student_group_members sgm ON g.id = sgm.group_id
             ";
             $params = [];
-            
+
             if ($class_id > 0) {
                 $sql .= " WHERE g.class_id = :class_id";
                 $params['class_id'] = $class_id;
             }
-            
+
             $sql .= " GROUP BY g.id ORDER BY g.name";
-            
+
             $groups = $db->fetchAll($sql, $params);
             $response['success'] = true;
             $response['data'] = $groups;
         }
-        
+
         // Получение данных группы
         elseif ($action === 'get_group_data') {
             $group_id = intval($_POST['group_id'] ?? 0);
@@ -362,7 +362,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                     WHERE g.id = :id
                     GROUP BY g.id
                 ", ['id' => $group_id]);
-                
+
                 $students = $db->fetchAll("
                     SELECT s.id, s.last_name, s.first_name, s.patronymic, s.class_number
                     FROM student_group_members sgm
@@ -370,7 +370,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                     WHERE sgm.group_id = :group_id
                     ORDER BY s.last_name, s.first_name
                 ", ['group_id' => $group_id]);
-                
+
                 $response['success'] = true;
                 $response['data'] = [
                     'group' => $group,
@@ -378,12 +378,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 ];
             }
         }
-        
+
         // Удаление участника из группы
         elseif ($action === 'remove_student_from_group') {
             $group_id = intval($_POST['group_id'] ?? 0);
             $student_id = intval($_POST['student_id'] ?? 0);
-            
+
             if ($group_id <= 0 || $student_id <= 0) {
                 $response['message'] = 'Неверные параметры';
             } else {
@@ -391,7 +391,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                     'group_id' => $group_id,
                     'student_id' => $student_id
                 ]);
-                
+
                 $students = $db->fetchAll("
                     SELECT s.id, s.last_name, s.first_name, s.patronymic, s.class_number
                     FROM student_group_members sgm
@@ -399,7 +399,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                     WHERE sgm.group_id = :group_id
                     ORDER BY s.last_name, s.first_name
                 ", ['group_id' => $group_id]);
-                
+
                 $group = $db->fetchOne("
                     SELECT 
                         g.id, 
@@ -411,7 +411,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                     WHERE g.id = :id
                     GROUP BY g.id
                 ", ['id' => $group_id]);
-                
+
                 $response['success'] = true;
                 $response['message'] = 'Участник удалён из группы';
                 $response['data'] = [
@@ -420,24 +420,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 ];
             }
         }
-        
+
         // Обновление состава группы
         elseif ($action === 'update_group_students') {
             $group_id = intval($_POST['group_id'] ?? 0);
             $students = isset($_POST['students']) ? json_decode($_POST['students'], true) : [];
-            
+
             if ($group_id <= 0) {
                 $response['message'] = 'Неверный ID группы';
             } else {
                 $db->delete('student_group_members', 'group_id = :id', ['id' => $group_id]);
-                
+
                 foreach ($students as $student_id) {
                     $db->insert('student_group_members', [
                         'student_id' => intval($student_id),
                         'group_id' => $group_id
                     ]);
                 }
-                
+
                 $students = $db->fetchAll("
                     SELECT s.id, s.last_name, s.first_name, s.patronymic, s.class_number
                     FROM student_group_members sgm
@@ -445,7 +445,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                     WHERE sgm.group_id = :group_id
                     ORDER BY s.last_name, s.first_name
                 ", ['group_id' => $group_id]);
-                
+
                 $group = $db->fetchOne("
                     SELECT 
                         g.id, 
@@ -457,7 +457,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                     WHERE g.id = :id
                     GROUP BY g.id
                 ", ['id' => $group_id]);
-                
+
                 $response['success'] = true;
                 $response['message'] = 'Состав группы обновлён';
                 $response['data'] = [
@@ -466,13 +466,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 ];
             }
         }
-        
+
         // Создание группы
         elseif ($action === 'create_group') {
             $name = trim($_POST['group_name'] ?? '');
             $class_id = intval($_POST['class_id'] ?? 0);
             $students = isset($_POST['students']) ? json_decode($_POST['students'], true) : [];
-            
+
             if (empty($name) || empty($students) || $class_id <= 0) {
                 $response['message'] = 'Заполните все поля и выберите хотя бы одного ученика';
             } else {
@@ -480,7 +480,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                     "SELECT id FROM student_groups WHERE name = :name AND class_id = :class_id",
                     ['name' => $name, 'class_id' => $class_id]
                 );
-                
+
                 if ($exists) {
                     $response['message'] = 'Группа с таким именем уже существует в этом классе';
                 } else {
@@ -489,14 +489,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                         'class_id' => $class_id,
                         'subgroup_id' => null
                     ]);
-                    
+
                     foreach ($students as $student_id) {
                         $db->insert('student_group_members', [
                             'student_id' => intval($student_id),
                             'group_id' => $group_id
                         ]);
                     }
-                    
+
                     $groupData = $db->fetchOne("
                         SELECT 
                             g.id, 
@@ -508,14 +508,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                         WHERE g.id = :id
                         GROUP BY g.id
                     ", ['id' => $group_id]);
-                    
+
                     $response['success'] = true;
                     $response['message'] = 'Группа "' . $name . '" успешно создана с ' . count($students) . ' учениками';
                     $response['data'] = $groupData;
                 }
             }
         }
-        
+
         // Удаление группы
         elseif ($action === 'delete_group') {
             $group_id = intval($_POST['group_id'] ?? 0);
@@ -525,24 +525,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 $db->update('schedule', ['student_group_id' => null], 'student_group_id = :id', ['id' => $group_id]);
                 $db->delete('student_group_members', 'group_id = :id', ['id' => $group_id]);
                 $db->delete('student_groups', 'id = :id', ['id' => $group_id]);
-                
+
                 $response['success'] = true;
                 $response['message'] = 'Группа удалена';
             }
         }
-        
+
         // Назначение группы на ячейку
         elseif ($action === 'assign_group_to_cell') {
             $schedule_id = intval($_POST['schedule_id'] ?? 0);
             $group_id = !empty($_POST['group_id']) ? intval($_POST['group_id']) : null;
-            
+
             if ($schedule_id <= 0) {
                 $response['message'] = 'Неверный ID записи';
             } else {
                 $db->update('schedule', [
                     'student_group_id' => $group_id
                 ], 'id = :id', ['id' => $schedule_id]);
-                
+
                 $updated = $db->fetchOne("
                     SELECT 
                         s.*,
@@ -561,33 +561,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                     LEFT JOIN student_groups sg ON s.student_group_id = sg.id
                     WHERE s.id = :id
                 ", ['id' => $schedule_id]);
-                
+
                 $response['success'] = true;
                 $response['message'] = $group_id ? 'Группа назначена на ячейку' : 'Группа удалена с ячейки';
                 $response['data'] = $updated;
             }
         }
-        
+
         // Проверка конфликтов для всех учеников
         elseif ($action === 'check_all_conflicts') {
             $class_id = intval($_POST['class_id'] ?? 0);
             $template_name = trim($_POST['template_name'] ?? '');
-            
+
             if ($class_id <= 0 || empty($template_name)) {
                 $response['message'] = 'Неверные параметры';
             } else {
                 $subgroups = $db->fetchAll("
                     SELECT id FROM subgroups WHERE class_id = :class_id
                 ", ['class_id' => $class_id]);
-                
+
                 $subgroup_ids = array_column($subgroups, 'id');
-                
+
                 if (empty($subgroup_ids)) {
                     $response['data'] = ['conflicts' => []];
                     $response['success'] = true;
                 } else {
                     $placeholders = implode(',', array_fill(0, count($subgroup_ids), '?'));
-                    
+
                     $lessons = $db->fetchAll("
                         SELECT 
                             s.id AS schedule_id,
@@ -619,21 +619,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                         AND s.student_group_id IS NOT NULL
                         ORDER BY lt.day_of_week, lt.start_time, lt.lesson_order
                     ", $subgroup_ids);
-                    
+
                     $all_students = $db->fetchAll("
                         SELECT s.id, s.last_name, s.first_name, s.patronymic, s.class_number
                         FROM students s
                         WHERE s.class_id = :class_id
                         ORDER BY s.last_name, s.first_name
                     ", ['class_id' => $class_id]);
-                    
+
                     $student_groups = $db->fetchAll("
                         SELECT sgm.student_id, sgm.group_id, g.name AS group_name, g.class_id
                         FROM student_group_members sgm
                         JOIN student_groups g ON sgm.group_id = g.id
                         WHERE g.class_id = :class_id
                     ", ['class_id' => $class_id]);
-                    
+
                     $student_groups_map = [];
                     foreach ($student_groups as $sg) {
                         if (!isset($student_groups_map[$sg['student_id']])) {
@@ -644,7 +644,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                             'group_name' => $sg['group_name']
                         ];
                     }
-                    
+
                     $lessons_by_time = [];
                     foreach ($lessons as $lesson) {
                         $key = $lesson['day_of_week'] . '_' . $lesson['start_time'] . '-' . $lesson['end_time'];
@@ -658,16 +658,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                         }
                         $lessons_by_time[$key]['lessons'][] = $lesson;
                     }
-                    
+
                     $conflicts = [];
                     foreach ($all_students as $student) {
                         $student_conflicts = [];
                         $student_groups = $student_groups_map[$student['id']] ?? [];
-                        
+
                         if (empty($student_groups)) {
                             continue;
                         }
-                        
+
                         foreach ($lessons_by_time as $time_key => $time_data) {
                             $student_lessons = [];
                             foreach ($time_data['lessons'] as $lesson) {
@@ -678,7 +678,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                                     }
                                 }
                             }
-                            
+
                             if (count($student_lessons) > 1) {
                                 $student_conflicts[] = [
                                     'day_of_week' => $time_data['day_of_week'],
@@ -688,7 +688,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                                 ];
                             }
                         }
-                        
+
                         if (!empty($student_conflicts)) {
                             $conflicts[] = [
                                 'student' => $student,
@@ -696,7 +696,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                             ];
                         }
                     }
-                    
+
                     $response['success'] = true;
                     $response['data'] = [
                         'conflicts' => $conflicts,
@@ -706,23 +706,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 }
             }
         }
-        
+
         // Удаление группы с ячейки
         elseif ($action === 'remove_group_from_cell') {
             $schedule_id = intval($_POST['schedule_id'] ?? 0);
-            
+
             if ($schedule_id <= 0) {
                 $response['message'] = 'Неверный ID записи';
             } else {
                 $db->update('schedule', [
                     'student_group_id' => null
                 ], 'id = :id', ['id' => $schedule_id]);
-                
+
                 $response['success'] = true;
                 $response['message'] = 'Группа удалена с ячейки';
             }
         }
-        
+
         // Получение учеников для выбора
         elseif ($action === 'get_students_for_group') {
             $class_id = intval($_POST['class_id'] ?? 0);
@@ -733,17 +733,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 $params['class_id'] = $class_id;
             }
             $sql .= " ORDER BY last_name, first_name";
-            
+
             $students = $db->fetchAll($sql, $params);
             $response['success'] = true;
             $response['data'] = $students;
         }
-        
+
         // Создание ячейки
         elseif ($action === 'create_schedule_cell') {
             $lesson_id = intval($_POST['lesson_id'] ?? 0);
             $subgroup_id = intval($_POST['subgroup_id'] ?? 0);
-            
+
             if ($lesson_id <= 0 || $subgroup_id <= 0) {
                 $response['message'] = 'Неверные параметры';
             } else {
@@ -751,7 +751,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                     "SELECT id FROM schedule WHERE template_id = :template_id AND subgroup_id = :subgroup_id",
                     ['template_id' => $lesson_id, 'subgroup_id' => $subgroup_id]
                 );
-                
+
                 if ($exists) {
                     $response['success'] = true;
                     $response['data'] = ['id' => $exists['id']];
@@ -770,7 +770,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 }
             }
         }
-        
+
         // Быстрое добавление предмета
         elseif ($action === 'quick_add_subject') {
             $name = trim($_POST['name'] ?? '');
@@ -784,7 +784,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 $response['message'] = 'Введите название предмета';
             }
         }
-        
+
         // Быстрое добавление кабинета
         elseif ($action === 'quick_add_room') {
             $name = trim($_POST['name'] ?? '');
@@ -798,13 +798,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 $response['message'] = 'Введите название кабинета';
             }
         }
-        
+
         // Быстрое добавление учителя
         elseif ($action === 'quick_add_teacher') {
             $last_name = trim($_POST['last_name'] ?? '');
             $first_name = trim($_POST['first_name'] ?? '');
             $patronymic = trim($_POST['patronymic'] ?? '');
-            
+
             if (empty($last_name) || empty($first_name)) {
                 $response['message'] = 'Фамилия и имя обязательны для заполнения';
             } else {
@@ -824,13 +824,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 $response['data'] = $newTeacher;
             }
         }
-        
+
         // Получение всех учителей, предметов, кабинетов
         elseif ($action === 'get_reference_data') {
             $teachers = $db->fetchAll("SELECT * FROM teachers ORDER BY last_name, first_name");
             $subjects = $db->fetchAll("SELECT * FROM subjects ORDER BY name");
             $rooms = $db->fetchAll("SELECT * FROM rooms ORDER BY name");
-            
+
             $response['success'] = true;
             $response['data'] = [
                 'teachers' => $teachers,
@@ -838,11 +838,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
                 'rooms' => $rooms
             ];
         }
-        
+
     } catch (PDOException $e) {
         $response['message'] = 'Ошибка базы данных: ' . $e->getMessage();
     }
-    
+
     echo json_encode($response);
     exit;
 }
@@ -888,19 +888,19 @@ if ($view_class_id > 0 && !empty($view_template)) {
         "SELECT * FROM subgroups WHERE class_id = :class_id ORDER BY name",
         ['class_id' => $view_class_id]
     );
-    
+
     $template_lessons = $db->fetchAll(
         "SELECT * FROM lesson_templates WHERE name = :name ORDER BY day_of_week, lesson_order",
         ['name' => $view_template]
     );
-    
+
     if (!empty($class_subgroups) && !empty($template_lessons)) {
         $subgroup_ids = array_column($class_subgroups, 'id');
         $template_ids = array_column($template_lessons, 'id');
-        
+
         $sub_placeholders = implode(',', array_fill(0, count($subgroup_ids), '?'));
         $temp_placeholders = implode(',', array_fill(0, count($template_ids), '?'));
-        
+
         $schedule_data = $db->fetchAll("
             SELECT 
                 s.*,
@@ -920,7 +920,7 @@ if ($view_class_id > 0 && !empty($view_template)) {
             WHERE s.template_id IN ($temp_placeholders) 
             AND s.subgroup_id IN ($sub_placeholders)
         ", array_merge($template_ids, $subgroup_ids));
-        
+
         $schedule_indexed = [];
         foreach ($schedule_data as $row) {
             $key = $row['template_id'] . '_' . $row['subgroup_id'];
@@ -930,11 +930,12 @@ if ($view_class_id > 0 && !empty($view_template)) {
     }
 }
 
-function getTeacherFullName($teacher) {
+function getTeacherFullName($teacher)
+{
     $last = $teacher['last_name'] ?? '';
     $first = $teacher['first_name'] ?? '';
     $patronymic = $teacher['patronymic'] ?? '';
-    
+
     $name = trim($last . ' ' . $first);
     if (!empty($patronymic)) {
         $name .= ' ' . $patronymic;
@@ -944,6 +945,7 @@ function getTeacherFullName($teacher) {
 ?>
 <!DOCTYPE html>
 <html lang="ru">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -951,41 +953,89 @@ function getTeacherFullName($teacher) {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <style>
-        :root { --primary-color: #0d6efd; --sidebar-width: 250px; }
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8f9fa; }
-        
-        .navbar-brand { font-weight: 700; font-size: 1.2rem; }
-        .navbar-brand i { color: #0d6efd; }
-        
+        :root {
+            --primary-color: #0d6efd;
+            --sidebar-width: 250px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f8f9fa;
+        }
+
+        .navbar-brand {
+            font-weight: 700;
+            font-size: 1.2rem;
+        }
+
+        .navbar-brand i {
+            color: #0d6efd;
+        }
+
         .sidebar {
-            position: fixed; top: 56px; left: 0; bottom: 0;
-            width: var(--sidebar-width); background: #fff;
-            border-right: 1px solid #dee2e6; padding: 20px 0;
-            overflow-y: auto; transition: transform 0.3s ease; z-index: 1000;
+            position: fixed;
+            top: 56px;
+            left: 0;
+            bottom: 0;
+            width: var(--sidebar-width);
+            background: #fff;
+            border-right: 1px solid #dee2e6;
+            padding: 20px 0;
+            overflow-y: auto;
+            transition: transform 0.3s ease;
+            z-index: 1000;
         }
+
         .sidebar .nav-link {
-            color: #495057; padding: 10px 20px; border-radius: 0;
-            transition: all 0.2s; display: flex; align-items: center; gap: 10px;
+            color: #495057;
+            padding: 10px 20px;
+            border-radius: 0;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 10px;
         }
-        .sidebar .nav-link:hover { background-color: #e9ecef; color: var(--primary-color); }
-        .sidebar .nav-link.active { background-color: var(--primary-color); color: #fff; }
-        .sidebar .nav-link i { font-size: 1.2rem; width: 24px; text-align: center; }
-        
+
+        .sidebar .nav-link:hover {
+            background-color: #e9ecef;
+            color: var(--primary-color);
+        }
+
+        .sidebar .nav-link.active {
+            background-color: var(--primary-color);
+            color: #fff;
+        }
+
+        .sidebar .nav-link i {
+            font-size: 1.2rem;
+            width: 24px;
+            text-align: center;
+        }
+
         .main-content {
-            margin-left: var(--sidebar-width); padding: 20px;
-            margin-top: 56px; min-height: calc(100vh - 56px);
+            margin-left: var(--sidebar-width);
+            padding: 20px;
+            margin-top: 56px;
+            min-height: calc(100vh - 56px);
         }
-        
+
         .schedule-grid {
             background: #fff;
             border-radius: 12px;
             overflow: auto;
-            box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
         }
+
         .schedule-grid table {
             min-width: 600px;
         }
+
         .schedule-grid th {
             background: #f8f9fa;
             font-weight: 600;
@@ -995,11 +1045,13 @@ function getTeacherFullName($teacher) {
             top: 0;
             z-index: 10;
         }
+
         .schedule-grid td {
             vertical-align: middle;
             min-width: 120px;
             padding: 4px;
         }
+
         .schedule-grid .cell-content {
             min-height: 60px;
             padding: 4px;
@@ -1009,33 +1061,41 @@ function getTeacherFullName($teacher) {
             position: relative;
             user-select: none;
         }
+
         .schedule-grid .cell-content:hover {
             background: #f0f7ff;
         }
+
         .schedule-grid .cell-content.dragging {
             opacity: 0.5;
             transform: scale(0.95);
         }
+
         .schedule-grid .cell-content.drag-over {
             background: #cfe2ff !important;
             border: 2px dashed #0d6efd;
         }
+
         .schedule-grid .cell-content .teacher {
             font-weight: 500;
             font-size: 0.85rem;
         }
+
         .schedule-grid .cell-content .subject {
             font-weight: 600;
             font-size: 0.9rem;
         }
+
         .schedule-grid .cell-content .room {
             font-size: 0.8rem;
             color: #6c757d;
         }
+
         .schedule-grid .cell-content .empty {
             color: #dee2e6;
             font-size: 0.8rem;
         }
+
         .schedule-grid .cell-content .group-badge {
             position: absolute;
             top: 2px;
@@ -1051,18 +1111,22 @@ function getTeacherFullName($teacher) {
             border: none;
             line-height: 1.4;
         }
+
         .schedule-grid .cell-content .group-badge:active {
             cursor: grabbing;
         }
+
         .schedule-grid .cell-content .group-badge.has-group {
             background: #d1e7dd;
             color: #0f5132;
             cursor: grab;
         }
+
         .schedule-grid .cell-content .group-badge.has-group:hover {
             background: #b7dfc9;
             transform: scale(1.05);
         }
+
         .schedule-grid .cell-content .group-badge .group-tooltip {
             display: none;
             position: absolute;
@@ -1074,7 +1138,7 @@ function getTeacherFullName($teacher) {
             padding: 8px 12px;
             min-width: 200px;
             max-width: 300px;
-            box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
             z-index: 100;
             font-size: 0.75rem;
             color: #212529;
@@ -1083,20 +1147,25 @@ function getTeacherFullName($teacher) {
             cursor: default;
             pointer-events: none;
         }
+
         .schedule-grid .cell-content .group-badge.has-group:hover .group-tooltip {
             display: block;
         }
+
         .schedule-grid .cell-content .group-badge .group-tooltip .student-item {
             padding: 2px 0;
             border-bottom: 1px solid #f1f1f1;
         }
+
         .schedule-grid .cell-content .group-badge .group-tooltip .student-item:last-child {
             border-bottom: none;
         }
+
         .schedule-grid .cell-content .group-badge .group-tooltip .student-count {
             color: #6c757d;
             font-size: 0.7rem;
         }
+
         .schedule-grid .cell-content .drag-handle {
             position: absolute;
             bottom: 2px;
@@ -1107,44 +1176,51 @@ function getTeacherFullName($teacher) {
             opacity: 0;
             transition: opacity 0.2s;
         }
+
         .schedule-grid .cell-content:hover .drag-handle {
             opacity: 1;
         }
+
         .schedule-grid .cell-content .drag-handle:active {
             cursor: grabbing;
         }
+
         .schedule-grid .row-header {
             font-weight: 600;
             font-size: 0.85rem;
             white-space: nowrap;
         }
+
         .schedule-grid .row-header .day {
             color: #0d6efd;
         }
+
         .schedule-grid .row-header .time {
             font-weight: normal;
             color: #6c757d;
             font-size: 0.75rem;
         }
-        
+
         .schedule-grid .lunch-row td {
             background-color: #fff8e1 !important;
         }
+
         .schedule-grid .lunch-row .cell-content {
             background-color: #fff8e1 !important;
         }
+
         .schedule-grid .lunch-row .cell-content:hover {
             background-color: #fff3cd !important;
         }
-        
+
         .filter-section {
             background: #fff;
             border-radius: 12px;
             padding: 16px 20px;
             margin-bottom: 20px;
-            box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
         }
-        
+
         .subgroup-header {
             writing-mode: vertical-lr;
             text-orientation: mixed;
@@ -1156,37 +1232,40 @@ function getTeacherFullName($teacher) {
             max-width: 40px;
             white-space: nowrap;
         }
-        
+
         .quick-actions {
             background: #fff;
             border-radius: 12px;
             padding: 12px 16px;
             margin-bottom: 16px;
-            box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
             display: flex;
             flex-wrap: wrap;
             align-items: center;
             gap: 8px;
         }
+
         .quick-actions .label {
             font-size: 0.8rem;
             color: #6c757d;
             font-weight: 500;
         }
+
         .quick-actions .btn {
             font-size: 0.8rem;
             padding: 4px 10px;
         }
-        
+
         .group-tool-panel {
             background: #fff;
             border-radius: 12px;
             padding: 12px 16px;
             margin-bottom: 16px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
             border: 2px solid #e9ecef;
             transition: all 0.3s;
         }
+
         .group-tool-panel .panel-header {
             display: flex;
             justify-content: space-between;
@@ -1194,33 +1273,40 @@ function getTeacherFullName($teacher) {
             flex-wrap: wrap;
             gap: 8px;
         }
+
         .group-tool-panel .panel-header .title {
             font-weight: 600;
             font-size: 0.95rem;
         }
+
         .group-tool-panel .panel-header .title i {
             color: #0d6efd;
         }
+
         .group-tool-panel .panel-header .class-filter {
             display: flex;
             align-items: center;
             gap: 8px;
         }
+
         .group-tool-panel .panel-header .class-filter select {
             font-size: 0.8rem;
             padding: 4px 8px;
             border-radius: 6px;
             border: 1px solid #dee2e6;
         }
+
         .group-tool-panel .panel-header .panel-toggle {
             cursor: pointer;
             color: #6c757d;
             padding: 0 4px;
             font-size: 1.1rem;
         }
+
         .group-tool-panel .panel-header .panel-toggle:hover {
             color: #212529;
         }
+
         .group-tool-panel .selected-group {
             display: flex;
             align-items: center;
@@ -1230,17 +1316,21 @@ function getTeacherFullName($teacher) {
             border-radius: 20px;
             font-size: 0.85rem;
         }
+
         .group-tool-panel .selected-group .group-name {
             font-weight: 500;
         }
+
         .group-tool-panel .selected-group .remove-group {
             cursor: pointer;
             color: #dc3545;
             padding: 0 4px;
         }
+
         .group-tool-panel .selected-group .remove-group:hover {
             color: #b02a37;
         }
+
         .group-tool-panel .group-list-container {
             max-height: 120px;
             overflow-y: auto;
@@ -1248,31 +1338,38 @@ function getTeacherFullName($teacher) {
             padding-right: 4px;
             transition: max-height 0.3s ease;
         }
+
         .group-tool-panel .group-list-container.collapsed {
             max-height: 0;
             overflow: hidden;
             margin-top: 0;
         }
+
         .group-tool-panel .group-list-container::-webkit-scrollbar {
             width: 4px;
         }
+
         .group-tool-panel .group-list-container::-webkit-scrollbar-track {
             background: #f1f1f1;
             border-radius: 4px;
         }
+
         .group-tool-panel .group-list-container::-webkit-scrollbar-thumb {
             background: #c1c7cd;
             border-radius: 4px;
         }
+
         .group-tool-panel .group-list-container::-webkit-scrollbar-thumb:hover {
             background: #a8aeb4;
         }
+
         .group-tool-panel .group-list {
             display: flex;
             flex-wrap: wrap;
             gap: 6px;
             padding: 2px 0;
         }
+
         .group-tool-panel .group-list .group-item {
             padding: 4px 12px;
             border-radius: 16px;
@@ -1286,30 +1383,34 @@ function getTeacherFullName($teacher) {
             gap: 4px;
             white-space: nowrap;
         }
+
         .group-tool-panel .group-list .group-item:hover {
             border-color: #0d6efd;
             background: #f0f7ff;
             transform: translateY(-1px);
         }
+
         .group-tool-panel .group-list .group-item:active {
             cursor: grabbing;
         }
+
         .group-tool-panel .group-list .group-item.active {
             border-color: #0d6efd;
             background: #0d6efd;
             color: #fff;
         }
+
         .group-tool-panel .group-list .group-item .badge {
             font-size: 0.6rem;
             padding: 1px 6px;
         }
-        
+
         .group-tool-panel .no-groups {
             color: #6c757d;
             font-size: 0.85rem;
             padding: 8px 0;
         }
-        
+
         .toast-container {
             position: fixed;
             top: 70px;
@@ -1317,21 +1418,24 @@ function getTeacherFullName($teacher) {
             z-index: 9999;
             max-width: 350px;
         }
+
         .toast-container .toast {
-            box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
             border: none;
             border-radius: 12px;
         }
+
         .toast-container .toast .toast-header {
             border-bottom: none;
             padding: 10px 14px;
         }
+
         .toast-container .toast .toast-body {
             padding: 10px 14px;
             padding-top: 0;
             font-size: 0.95rem;
         }
-        
+
         .toast-toggle {
             display: flex;
             align-items: center;
@@ -1341,20 +1445,22 @@ function getTeacherFullName($teacher) {
             cursor: pointer;
             user-select: none;
         }
+
         .toast-toggle .form-switch {
             margin: 0;
         }
+
         .toast-toggle .form-check-input {
             width: 2rem;
             height: 1rem;
             margin: 0;
             cursor: pointer;
         }
-        
+
         .drag-ghost {
             opacity: 0.8;
             transform: scale(0.95);
-            box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
             border: 2px solid #0d6efd;
             border-radius: 8px;
             padding: 8px;
@@ -1365,19 +1471,22 @@ function getTeacherFullName($teacher) {
             font-size: 0.85rem;
             max-width: 200px;
         }
+
         .drag-ghost .subject {
             font-weight: 600;
         }
+
         .drag-ghost .teacher {
             font-size: 0.8rem;
             color: #6c757d;
         }
-        
+
         .quick-add-form {
             display: inline-flex;
             gap: 4px;
             align-items: center;
         }
+
         .quick-add-form input {
             width: 120px;
             font-size: 0.8rem;
@@ -1385,156 +1494,178 @@ function getTeacherFullName($teacher) {
             border-radius: 6px;
             border: 1px solid #dee2e6;
         }
+
         .quick-add-form input:focus {
             border-color: #0d6efd;
             outline: none;
             box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.15);
         }
+
         .quick-add-form .btn {
             font-size: 0.75rem;
             padding: 4px 10px;
         }
-        
+
         .cell-updating {
             opacity: 0.5;
             pointer-events: none;
             transition: opacity 0.2s;
         }
-        
+
         .schedule-name {
             background: #fff;
             border-radius: 12px;
             padding: 12px 20px;
             margin-bottom: 16px;
-            box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
             display: flex;
             justify-content: space-between;
             align-items: center;
             flex-wrap: wrap;
             gap: 8px;
         }
+
         .schedule-name .name {
             font-weight: 600;
             font-size: 1.1rem;
         }
+
         .schedule-name .info {
             font-size: 0.85rem;
             color: #6c757d;
         }
-        
+
         .modal-cell-edit .form-label {
             font-size: 0.9rem;
             font-weight: 500;
         }
-        
+
         .student-list {
             max-height: 300px;
             overflow-y: auto;
         }
+
         .student-list .form-check {
             padding: 4px 8px;
             border-radius: 4px;
             transition: background 0.2s;
         }
+
         .student-list .form-check:hover {
             background: #f8f9fa;
         }
-        .student-list .form-check-input:checked + .form-check-label {
+
+        .student-list .form-check-input:checked+.form-check-label {
             font-weight: 600;
             color: #0d6efd;
         }
-        
+
         .group-list-scroll {
             max-height: 300px;
             overflow-y: auto;
         }
+
         .group-list-scroll::-webkit-scrollbar {
             width: 6px;
         }
+
         .group-list-scroll::-webkit-scrollbar-track {
             background: #f1f1f1;
             border-radius: 4px;
         }
+
         .group-list-scroll::-webkit-scrollbar-thumb {
             background: #c1c7cd;
             border-radius: 4px;
         }
+
         .group-list-scroll::-webkit-scrollbar-thumb:hover {
             background: #a8aeb4;
         }
-        
+
         .group-students-list {
             max-height: 200px;
             overflow-y: auto;
         }
+
         .group-students-list::-webkit-scrollbar {
             width: 6px;
         }
+
         .group-students-list::-webkit-scrollbar-track {
             background: #f1f1f1;
             border-radius: 4px;
         }
+
         .group-students-list::-webkit-scrollbar-thumb {
             background: #c1c7cd;
             border-radius: 4px;
         }
+
         .group-students-list::-webkit-scrollbar-thumb:hover {
             background: #a8aeb4;
         }
-        
+
         .group-item-actions {
             display: flex;
             gap: 4px;
         }
+
         .group-item-actions .btn {
             font-size: 0.7rem;
             padding: 2px 6px;
         }
-        
+
         .no-results {
             padding: 60px 20px;
         }
-        
+
         .panel-toggle-icon {
             cursor: pointer;
             color: #6c757d;
             font-size: 1.1rem;
             transition: transform 0.3s;
         }
+
         .panel-toggle-icon:hover {
             color: #212529;
         }
+
         .panel-toggle-icon.rotated {
             transform: rotate(180deg);
         }
-        
+
         .groups-modal-body {
             padding: 16px 20px;
         }
-        
+
         .section-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
             margin-bottom: 8px;
         }
+
         .section-header .section-title {
             font-weight: 600;
             font-size: 0.95rem;
         }
+
         .section-header .section-toggle {
             cursor: pointer;
             color: #6c757d;
             font-size: 0.9rem;
         }
+
         .section-header .section-toggle:hover {
             color: #212529;
         }
-        
+
         .collapsible-content {
             transition: all 0.3s ease;
             overflow: hidden;
         }
+
         .collapsible-content.collapsed {
             max-height: 0 !important;
             padding-top: 0 !important;
@@ -1542,20 +1673,22 @@ function getTeacherFullName($teacher) {
             margin-bottom: 0 !important;
             opacity: 0;
         }
+
         .collapsible-content.expanded {
             max-height: 500px;
             opacity: 1;
         }
-        
+
         .edit-group-modal .current-students-list {
             max-height: 200px;
             overflow-y: auto;
         }
+
         .edit-group-modal .student-list {
             max-height: 300px;
             overflow-y: auto;
         }
-        
+
         /* Conflict modal */
         .conflict-item {
             border-left: 4px solid #dc3545;
@@ -1563,8 +1696,9 @@ function getTeacherFullName($teacher) {
             padding: 12px 16px;
             margin-bottom: 10px;
             border-radius: 8px;
-            box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
         }
+
         .conflict-item .conflict-header {
             display: flex;
             justify-content: space-between;
@@ -1573,14 +1707,17 @@ function getTeacherFullName($teacher) {
             gap: 8px;
             margin-bottom: 8px;
         }
+
         .conflict-item .conflict-student {
             font-weight: 600;
             font-size: 1rem;
         }
+
         .conflict-item .conflict-time {
             font-size: 0.85rem;
             color: #dc3545;
         }
+
         .conflict-item .lesson-item {
             padding: 4px 8px;
             margin: 2px 0;
@@ -1594,112 +1731,166 @@ function getTeacherFullName($teacher) {
             gap: 4px;
             font-size: 0.85rem;
         }
+
         .conflict-item .lesson-item.conflict-lesson {
             border-left-color: #dc3545;
             background: #fff5f5;
         }
+
         .conflict-item .lesson-item .lesson-info {
             flex: 1;
         }
+
         .conflict-item .lesson-item .lesson-actions {
             display: flex;
             gap: 4px;
         }
+
         .conflict-item .lesson-item .lesson-actions .btn {
             font-size: 0.7rem;
             padding: 2px 6px;
         }
-        
+
         @media (max-width: 768px) {
-            .sidebar { transform: translateX(-100%); }
-            .sidebar.show { transform: translateX(0); }
-            .main-content { margin-left: 0; padding: 15px; }
-            .navbar-toggler { border: none; padding: 0.5rem; }
-            .navbar-toggler:focus { box-shadow: none; }
+            .sidebar {
+                transform: translateX(-100%);
+            }
+
+            .sidebar.show {
+                transform: translateX(0);
+            }
+
+            .main-content {
+                margin-left: 0;
+                padding: 15px;
+            }
+
+            .navbar-toggler {
+                border: none;
+                padding: 0.5rem;
+            }
+
+            .navbar-toggler:focus {
+                box-shadow: none;
+            }
+
             .schedule-grid {
                 font-size: 0.8rem;
             }
+
             .schedule-grid .cell-content {
                 min-height: 50px;
                 padding: 2px;
             }
+
             .schedule-grid .cell-content .teacher,
             .schedule-grid .cell-content .subject {
                 font-size: 0.75rem;
             }
+
             .subgroup-header {
                 font-size: 0.7rem;
                 padding: 4px 2px !important;
                 min-width: 20px;
                 max-width: 30px;
             }
+
             .quick-actions {
                 flex-direction: column;
                 align-items: stretch;
             }
+
             .quick-actions .d-flex {
                 flex-wrap: wrap;
                 gap: 4px;
             }
+
             .group-tool-panel .panel-header {
                 flex-direction: column;
                 align-items: stretch;
             }
+
             .group-tool-panel .panel-header .class-filter {
                 justify-content: center;
             }
+
             .schedule-grid .cell-content .group-badge .group-tooltip {
                 min-width: 150px;
                 max-width: 200px;
                 right: -10px;
                 font-size: 0.65rem;
             }
+
             .quick-add-form input {
                 width: 80px;
             }
+
             .quick-add-form .btn {
                 font-size: 0.7rem;
                 padding: 3px 6px;
             }
+
             .group-list-scroll {
                 max-height: 200px;
             }
+
             .group-students-list {
                 max-height: 150px;
             }
+
             .edit-group-modal .modal-dialog {
                 margin: 10px;
             }
+
             .conflict-item .lesson-item {
                 flex-direction: column;
                 align-items: stretch;
             }
+
             .conflict-item .lesson-item .lesson-actions {
                 margin-top: 4px;
                 justify-content: flex-end;
             }
         }
-        
+
         .sidebar-overlay {
-            display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-            background: rgba(0,0,0,0.4); z-index: 999;
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.4);
+            z-index: 999;
         }
-        .sidebar-overlay.show { display: block; }
-        
+
+        .sidebar-overlay.show {
+            display: block;
+        }
+
         .fade-in {
             animation: fadeIn 0.3s ease;
         }
+
         @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
-        
+
         .btn-create-schedule {
             padding: 12px 30px;
             font-weight: 600;
         }
     </style>
 </head>
+
 <body>
     <!-- Navbar -->
     <nav class="navbar navbar-light bg-white shadow-sm fixed-top">
@@ -1736,20 +1927,24 @@ function getTeacherFullName($teacher) {
     <!-- Sidebar -->
     <div class="sidebar" id="sidebar">
         <nav class="nav flex-column">
-            <a href="dashboard.html" class="nav-link"><i class="bi bi-house"></i> Главная</a>
+            <a href="dashboard.html" class="nav-link active"><i class="bi bi-house"></i> Главная</a>
             <a href="teachers.php" class="nav-link"><i class="bi bi-person-badge"></i> Учителя</a>
             <a href="students.php" class="nav-link"><i class="bi bi-person-rolodex"></i> Ученики</a>
             <a href="classes.php" class="nav-link"><i class="bi bi-building"></i> Классы</a>
             <a href="subgroups.php" class="nav-link"><i class="bi bi-layers"></i> Подгруппы</a>
             <a href="schedule.php" class="nav-link"><i class="bi bi-table"></i> Расписание</a>
-            <a href="schedule2.php" class="nav-link active"><i class="bi bi-table"></i> Расписание 2</a>
+            <a href="groups.php" class="nav-link"><i class="bi bi-table"></i> Группы</a>
             <a href="rooms.php" class="nav-link"><i class="bi bi-door-closed"></i> Кабинеты</a>
             <a href="subjects.php" class="nav-link"><i class="bi bi-book"></i> Предметы</a>
-            <a href="lesson_templates.php" class="nav-link"><i class="bi bi-clock"></i> Шаблоны уроков</a>
+            <a href="lesson_templates.php" class="nav-link"><i class="bi bi-book"></i> Уроки</a>
             <hr class="mx-3">
-            <a href="backup.php" class="nav-link"><i class="bi bi-archive"></i> Резервное копирование</a>
-            <a href="reports.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Отчёты</a>
+            <a href="view_schedule.php" class="nav-link"><i class="bi bi-eye"></i> Просмотр расписания</a>
+            <!--<a href="reports.php" class="nav-link">
+                <i class="bi bi-file-earmark-text"></i> Отчёты
+            </a>-->
+            <a href="backup.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Резервные копии</a>
         </nav>
+
     </div>
 
     <!-- Main Content -->
@@ -1774,25 +1969,30 @@ function getTeacherFullName($teacher) {
             <!-- Quick Actions -->
             <div class="quick-actions">
                 <span class="label"><i class="bi bi-plus-circle"></i> Быстрое добавление:</span>
-                
+
                 <form class="quick-add-form" onsubmit="return quickAdd(this, 'quick_add_subject')">
-                    <input type="text" name="name" placeholder="Предмет" class="form-control form-control-sm" style="width: 100px;" required>
+                    <input type="text" name="name" placeholder="Предмет" class="form-control form-control-sm"
+                        style="width: 100px;" required>
                     <button type="submit" class="btn btn-outline-primary btn-sm" title="Добавить предмет">
                         <i class="bi bi-book"></i>
                     </button>
                 </form>
-                
+
                 <form class="quick-add-form" onsubmit="return quickAdd(this, 'quick_add_room')">
-                    <input type="text" name="name" placeholder="Кабинет" class="form-control form-control-sm" style="width: 80px;" required>
+                    <input type="text" name="name" placeholder="Кабинет" class="form-control form-control-sm"
+                        style="width: 80px;" required>
                     <button type="submit" class="btn btn-outline-success btn-sm" title="Добавить кабинет">
                         <i class="bi bi-door-closed"></i>
                     </button>
                 </form>
-                
+
                 <form class="quick-add-form" onsubmit="return quickAddTeacher(this)">
-                    <input type="text" name="last_name" placeholder="Фамилия" class="form-control form-control-sm" style="width: 80px;" required>
-                    <input type="text" name="first_name" placeholder="Имя" class="form-control form-control-sm" style="width: 70px;" required>
-                    <input type="text" name="patronymic" placeholder="Отчество" class="form-control form-control-sm" style="width: 70px;">
+                    <input type="text" name="last_name" placeholder="Фамилия" class="form-control form-control-sm"
+                        style="width: 80px;" required>
+                    <input type="text" name="first_name" placeholder="Имя" class="form-control form-control-sm"
+                        style="width: 70px;" required>
+                    <input type="text" name="patronymic" placeholder="Отчество" class="form-control form-control-sm"
+                        style="width: 70px;">
                     <button type="submit" class="btn btn-outline-warning btn-sm" title="Добавить учителя">
                         <i class="bi bi-person-badge"></i>
                     </button>
@@ -1851,7 +2051,8 @@ function getTeacherFullName($teacher) {
                         <select class="form-select" name="template" id="filterTemplate">
                             <option value="">Выберите шаблон</option>
                             <?php foreach ($templates as $template): ?>
-                                <option value="<?= htmlspecialchars($template['name']) ?>" <?= $view_template == $template['name'] ? 'selected' : '' ?>>
+                                <option value="<?= htmlspecialchars($template['name']) ?>"
+                                    <?= $view_template == $template['name'] ? 'selected' : '' ?>>
                                     <?= htmlspecialchars($template['name']) ?>
                                 </option>
                             <?php endforeach; ?>
@@ -1892,13 +2093,15 @@ function getTeacherFullName($teacher) {
                 <div class="modal-body">
                     <form id="createScheduleForm">
                         <div class="mb-3">
-                            <label for="scheduleName" class="form-label">Название расписания <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control" id="scheduleName" name="name" 
-                                   placeholder="Например: Расписание 8 класса" required>
+                            <label for="scheduleName" class="form-label">Название расписания <span
+                                    class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="scheduleName" name="name"
+                                placeholder="Например: Расписание 8 класса" required>
                         </div>
-                        
+
                         <div class="mb-3">
-                            <label for="scheduleClass" class="form-label">Класс <span class="text-danger">*</span></label>
+                            <label for="scheduleClass" class="form-label">Класс <span
+                                    class="text-danger">*</span></label>
                             <select class="form-select" id="scheduleClass" name="class_id" required>
                                 <option value="">Выберите класс</option>
                                 <?php foreach ($classes as $class): ?>
@@ -1908,9 +2111,10 @@ function getTeacherFullName($teacher) {
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        
+
                         <div class="mb-3">
-                            <label for="scheduleTemplate" class="form-label">Шаблон уроков <span class="text-danger">*</span></label>
+                            <label for="scheduleTemplate" class="form-label">Шаблон уроков <span
+                                    class="text-danger">*</span></label>
                             <select class="form-select" id="scheduleTemplate" name="template_name" required>
                                 <option value="">Выберите шаблон</option>
                                 <?php foreach ($templates as $template): ?>
@@ -1920,7 +2124,7 @@ function getTeacherFullName($teacher) {
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        
+
                         <div class="mb-3">
                             <label class="form-label">Подгруппы <span class="text-danger">*</span></label>
                             <div id="subgroupsContainer">
@@ -1954,7 +2158,7 @@ function getTeacherFullName($teacher) {
                         <input type="hidden" name="action" value="update_cell">
                         <input type="hidden" name="schedule_id" id="editScheduleId">
                         <input type="hidden" name="student_group_id" id="editGroupId">
-                        
+
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label for="editTeacher" class="form-label">Учитель</label>
@@ -1967,7 +2171,7 @@ function getTeacherFullName($teacher) {
                                     <?php endforeach; ?>
                                 </select>
                                 <div class="form-text text-muted small" id="teacherAutoInfo" style="display: none;">
-                                    <i class="bi bi-info-circle"></i> 
+                                    <i class="bi bi-info-circle"></i>
                                     <span id="autoRoomInfo"></span>
                                     <span id="autoSubjectInfo"></span>
                                 </div>
@@ -1984,7 +2188,7 @@ function getTeacherFullName($teacher) {
                                 </select>
                             </div>
                         </div>
-                        
+
                         <div class="row g-3 mt-2">
                             <div class="col-md-6">
                                 <label for="editRoom" class="form-label">Кабинет</label>
@@ -1999,13 +2203,13 @@ function getTeacherFullName($teacher) {
                             </div>
                             <div class="col-md-6">
                                 <label for="editAdditional" class="form-label">Дополнительная информация</label>
-                                <input type="text" class="form-control" id="editAdditional" name="additional_info" 
-                                       placeholder="Например: Сдвоенный урок">
+                                <input type="text" class="form-control" id="editAdditional" name="additional_info"
+                                    placeholder="Например: Сдвоенный урок">
                             </div>
                         </div>
-                        
+
                         <div class="mt-3 text-muted small">
-                            <i class="bi bi-info-circle"></i> 
+                            <i class="bi bi-info-circle"></i>
                             <span id="cellInfo">Урок: -</span>
                         </div>
                     </form>
@@ -2043,7 +2247,7 @@ function getTeacherFullName($teacher) {
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    
+
                     <div class="mb-3">
                         <div class="section-header">
                             <span class="section-title"><i class="bi bi-list-ul"></i> Группы</span>
@@ -2059,7 +2263,7 @@ function getTeacherFullName($teacher) {
                             </div>
                         </div>
                     </div>
-                    
+
                     <div class="mb-3" id="groupMembersPanel" style="display: none;">
                         <div class="section-header">
                             <span class="section-title"><i class="bi bi-people"></i> Участники группы</span>
@@ -2074,9 +2278,9 @@ function getTeacherFullName($teacher) {
                             </div>
                         </div>
                     </div>
-                    
+
                     <hr>
-                    
+
                     <div class="mb-3">
                         <button class="btn btn-success" id="showCreateGroupBtn">
                             <i class="bi bi-plus-circle"></i> Создать группу
@@ -2103,7 +2307,7 @@ function getTeacherFullName($teacher) {
                 <div class="modal-body">
                     <input type="hidden" id="editGroupId" value="">
                     <input type="hidden" id="editGroupClassId" value="">
-                    
+
                     <div class="mb-3">
                         <div class="d-flex justify-content-between align-items-center">
                             <div>
@@ -2115,16 +2319,16 @@ function getTeacherFullName($teacher) {
                             </div>
                         </div>
                     </div>
-                    
+
                     <hr>
-                    
+
                     <div class="mb-3">
                         <label class="form-label">Текущие участники группы</label>
                         <div class="current-students-list" id="editGroupCurrentStudents">
                             <p class="text-muted small">Загрузка...</p>
                         </div>
                     </div>
-                    
+
                     <div class="mb-3">
                         <label class="form-label">Выберите учеников для добавления</label>
                         <div class="row g-2 mb-2">
@@ -2149,9 +2353,9 @@ function getTeacherFullName($teacher) {
                         </div>
                         <small class="text-muted">Отметьте учеников для добавления в группу</small>
                     </div>
-                    
+
                     <hr>
-                    
+
                     <div class="d-flex gap-2">
                         <button class="btn btn-danger" id="editGroupDeleteBtn">
                             <i class="bi bi-trash"></i> Удалить группу полностью
@@ -2178,13 +2382,15 @@ function getTeacherFullName($teacher) {
                 <div class="modal-body">
                     <form id="createGroupForm">
                         <div class="mb-3">
-                            <label for="newGroupName" class="form-label">Название группы <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control" id="newGroupName" name="group_name" 
-                                   placeholder="Введите название группы" required>
+                            <label for="newGroupName" class="form-label">Название группы <span
+                                    class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="newGroupName" name="group_name"
+                                placeholder="Введите название группы" required>
                         </div>
-                        
+
                         <div class="mb-3">
-                            <label for="newGroupClass" class="form-label">Класс <span class="text-danger">*</span></label>
+                            <label for="newGroupClass" class="form-label">Класс <span
+                                    class="text-danger">*</span></label>
                             <select class="form-select" id="newGroupClass" name="class_id" required>
                                 <option value="">Выберите класс</option>
                                 <?php foreach ($classes as $class): ?>
@@ -2194,7 +2400,7 @@ function getTeacherFullName($teacher) {
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        
+
                         <div class="mb-3">
                             <label class="form-label">Ученики</label>
                             <div class="mb-2">
@@ -2231,7 +2437,8 @@ function getTeacherFullName($teacher) {
         <div class="modal-dialog modal-xl">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title"><i class="bi bi-exclamation-triangle text-danger"></i> Конфликты в расписании</h5>
+                    <h5 class="modal-title"><i class="bi bi-exclamation-triangle text-danger"></i> Конфликты в
+                        расписании</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body" id="conflictResult">
@@ -2251,7 +2458,7 @@ function getTeacherFullName($teacher) {
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        (function() {
+        (function () {
             'use strict';
 
             // ============ State ============
@@ -2274,24 +2481,24 @@ function getTeacherFullName($teacher) {
             // ============ Toast System ============
             function showToast(message, type) {
                 if (!state.toastEnabled) return;
-                
+
                 const container = document.getElementById('toastContainer');
                 const toastId = 'toast_' + Date.now();
-                
+
                 const colors = {
                     success: 'bg-success text-white',
                     danger: 'bg-danger text-white',
                     warning: 'bg-warning text-dark',
                     info: 'bg-info text-dark'
                 };
-                
+
                 const icons = {
                     success: 'bi-check-circle',
                     danger: 'bi-exclamation-triangle',
                     warning: 'bi-exclamation-circle',
                     info: 'bi-info-circle'
                 };
-                
+
                 const toastHtml = `
                     <div id="${toastId}" class="toast ${colors[type] || 'bg-info'}" role="alert" aria-live="polite" aria-atomic="true" data-bs-delay="5000">
                         <div class="toast-header ${colors[type] || 'bg-info'}">
@@ -2304,9 +2511,9 @@ function getTeacherFullName($teacher) {
                         </div>
                     </div>
                 `;
-                
+
                 container.insertAdjacentHTML('beforeend', toastHtml);
-                
+
                 const toastElement = document.getElementById(toastId);
                 const toast = new bootstrap.Toast(toastElement, {
                     animation: true,
@@ -2314,14 +2521,14 @@ function getTeacherFullName($teacher) {
                     delay: 5000
                 });
                 toast.show();
-                
-                toastElement.addEventListener('hidden.bs.toast', function() {
+
+                toastElement.addEventListener('hidden.bs.toast', function () {
                     this.remove();
                 });
             }
 
             // ============ Toast Toggle ============
-            document.getElementById('toastToggle').addEventListener('change', function() {
+            document.getElementById('toastToggle').addEventListener('change', function () {
                 state.toastEnabled = this.checked;
                 localStorage.setItem('schedule2_toast_enabled', state.toastEnabled);
             });
@@ -2333,7 +2540,7 @@ function getTeacherFullName($teacher) {
             }
 
             // ============ Panel Toggles ============
-            document.getElementById('groupPanelToggle').addEventListener('click', function() {
+            document.getElementById('groupPanelToggle').addEventListener('click', function () {
                 const container = document.getElementById('groupListContainer');
                 const icon = this.querySelector('i');
                 state.groupPanelCollapsed = !state.groupPanelCollapsed;
@@ -2354,7 +2561,7 @@ function getTeacherFullName($teacher) {
                 document.querySelector('#groupPanelToggle i').className = 'bi bi-chevron-down';
             }
 
-            document.getElementById('groupsSectionToggle').addEventListener('click', function() {
+            document.getElementById('groupsSectionToggle').addEventListener('click', function () {
                 const content = document.getElementById('groupsSectionContent');
                 const icon = this.querySelector('i');
                 state.groupsSectionCollapsed = !state.groupsSectionCollapsed;
@@ -2369,7 +2576,7 @@ function getTeacherFullName($teacher) {
                 }
             });
 
-            document.getElementById('membersSectionToggle').addEventListener('click', function() {
+            document.getElementById('membersSectionToggle').addEventListener('click', function () {
                 const content = document.getElementById('membersSectionContent');
                 const icon = this.querySelector('i');
                 state.membersSectionCollapsed = !state.membersSectionCollapsed;
@@ -2387,61 +2594,61 @@ function getTeacherFullName($teacher) {
             // ============ AJAX ============
             function ajaxRequest(data, callback) {
                 data.append('ajax', '1');
-                
+
                 fetch(window.location.href, {
                     method: 'POST',
                     body: data
                 })
-                .then(function(response) { return response.json(); })
-                .then(function(result) {
-                    if (result.success) {
-                        if (result.message) {
-                            showToast(result.message, 'success');
+                    .then(function (response) { return response.json(); })
+                    .then(function (result) {
+                        if (result.success) {
+                            if (result.message) {
+                                showToast(result.message, 'success');
+                            }
+                        } else {
+                            showToast(result.message || 'Произошла ошибка', 'danger');
                         }
-                    } else {
-                        showToast(result.message || 'Произошла ошибка', 'danger');
-                    }
-                    if (callback) callback(result);
-                })
-                .catch(function(error) {
-                    showToast('Ошибка соединения: ' + error.message, 'danger');
-                    console.error(error);
-                });
+                        if (callback) callback(result);
+                    })
+                    .catch(function (error) {
+                        showToast('Ошибка соединения: ' + error.message, 'danger');
+                        console.error(error);
+                    });
             }
 
             // ============ Quick Add ============
-            window.quickAdd = function(form, action) {
+            window.quickAdd = function (form, action) {
                 const formData = new FormData(form);
                 formData.append('action', action);
-                
+
                 const input = form.querySelector('input[name="name"]');
                 if (!input.value.trim()) {
                     showToast('Введите название', 'warning');
                     return false;
                 }
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success && result.data) {
                         loadReferenceData();
                         input.value = '';
                     }
                 });
-                
+
                 return false;
             };
 
-            window.quickAddTeacher = function(form) {
+            window.quickAddTeacher = function (form) {
                 const lastName = form.querySelector('input[name="last_name"]');
                 const firstName = form.querySelector('input[name="first_name"]');
                 if (!lastName.value.trim() || !firstName.value.trim()) {
                     showToast('Фамилия и имя обязательны', 'warning');
                     return false;
                 }
-                
+
                 const formData = new FormData(form);
                 formData.append('action', 'quick_add_teacher');
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success && result.data) {
                         loadReferenceData();
                         lastName.value = '';
@@ -2449,7 +2656,7 @@ function getTeacherFullName($teacher) {
                         form.querySelector('input[name="patronymic"]').value = '';
                     }
                 });
-                
+
                 return false;
             };
 
@@ -2457,10 +2664,10 @@ function getTeacherFullName($teacher) {
             function loadReferenceData() {
                 const formData = new FormData();
                 formData.append('action', 'get_reference_data');
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success && result.data) {
-                        updateSelectOptions('editTeacher', result.data.teachers, function(item) {
+                        updateSelectOptions('editTeacher', result.data.teachers, function (item) {
                             return item.last_name + ' ' + item.first_name + (item.patronymic ? ' ' + item.patronymic : '');
                         });
                         updateSelectOptions('editSubject', result.data.subjects, 'name');
@@ -2472,13 +2679,13 @@ function getTeacherFullName($teacher) {
             function updateSelectOptions(selectId, data, labelFn) {
                 const select = document.getElementById(selectId);
                 if (!select) return;
-                
+
                 const currentValue = select.value;
                 const firstOption = select.options[0];
                 select.innerHTML = '';
                 select.appendChild(firstOption);
-                
-                data.forEach(function(item) {
+
+                data.forEach(function (item) {
                     const option = document.createElement('option');
                     option.value = item.id;
                     if (typeof labelFn === 'function') {
@@ -2488,7 +2695,7 @@ function getTeacherFullName($teacher) {
                     }
                     select.appendChild(option);
                 });
-                
+
                 if (currentValue) {
                     select.value = currentValue;
                 }
@@ -2516,15 +2723,15 @@ function getTeacherFullName($teacher) {
                 overlay.addEventListener('click', closeMenu);
             }
 
-            document.querySelectorAll('.sidebar .nav-link').forEach(function(link) {
-                link.addEventListener('click', function() {
+            document.querySelectorAll('.sidebar .nav-link').forEach(function (link) {
+                link.addEventListener('click', function () {
                     if (window.innerWidth < 768) {
                         closeMenu();
                     }
                 });
             });
 
-            window.addEventListener('resize', function() {
+            window.addEventListener('resize', function () {
                 if (window.innerWidth >= 768) {
                     closeMenu();
                 }
@@ -2535,12 +2742,12 @@ function getTeacherFullName($teacher) {
             const subgroupsContainer = document.getElementById('subgroupsContainer');
 
             if (scheduleClass) {
-                scheduleClass.addEventListener('change', function() {
+                scheduleClass.addEventListener('change', function () {
                     const classId = this.value;
                     if (classId) {
                         fetch('api/get_subgroups.php?class_id=' + classId)
-                            .then(function(response) { return response.json(); })
-                            .then(function(data) {
+                            .then(function (response) { return response.json(); })
+                            .then(function (data) {
                                 if (data.error) {
                                     subgroupsContainer.innerHTML = '<p class="text-danger small">' + data.error + '</p>';
                                     return;
@@ -2550,7 +2757,7 @@ function getTeacherFullName($teacher) {
                                     return;
                                 }
                                 let html = '';
-                                data.forEach(function(subgroup) {
+                                data.forEach(function (subgroup) {
                                     html += '<div class="form-check">';
                                     html += '<input class="form-check-input" type="checkbox" name="subgroups[]" value="' + subgroup.id + '" id="subgroup_' + subgroup.id + '">';
                                     html += '<label class="form-check-label" for="subgroup_' + subgroup.id + '">' + subgroup.name + '</label>';
@@ -2558,7 +2765,7 @@ function getTeacherFullName($teacher) {
                                 });
                                 subgroupsContainer.innerHTML = html;
                             })
-                            .catch(function() {
+                            .catch(function () {
                                 subgroupsContainer.innerHTML = '<p class="text-danger small">Ошибка загрузки подгрупп</p>';
                             });
                     } else {
@@ -2568,16 +2775,16 @@ function getTeacherFullName($teacher) {
             }
 
             // ============ Create Schedule ============
-            document.getElementById('createScheduleBtn').addEventListener('click', function() {
+            document.getElementById('createScheduleBtn').addEventListener('click', function () {
                 const name = document.getElementById('scheduleName').value.trim();
                 const classId = document.getElementById('scheduleClass').value;
                 const templateName = document.getElementById('scheduleTemplate').value;
-                
+
                 const selectedSubgroups = [];
-                document.querySelectorAll('#subgroupsContainer input[type="checkbox"]:checked').forEach(function(cb) {
+                document.querySelectorAll('#subgroupsContainer input[type="checkbox"]:checked').forEach(function (cb) {
                     selectedSubgroups.push(cb.value);
                 });
-                
+
                 if (!name) {
                     showToast('Введите название расписания', 'warning');
                     return;
@@ -2594,19 +2801,19 @@ function getTeacherFullName($teacher) {
                     showToast('Выберите хотя бы одну подгруппу', 'warning');
                     return;
                 }
-                
+
                 const formData = new FormData();
                 formData.append('action', 'create_schedule');
                 formData.append('name', name);
                 formData.append('class_id', classId);
                 formData.append('template_name', templateName);
                 formData.append('subgroups', JSON.stringify(selectedSubgroups));
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success) {
                         const modal = bootstrap.Modal.getInstance(document.getElementById('createScheduleModal'));
                         if (modal) modal.hide();
-                        
+
                         document.getElementById('filterClass').value = classId;
                         document.getElementById('filterTemplate').value = templateName;
                         loadSchedule();
@@ -2615,14 +2822,14 @@ function getTeacherFullName($teacher) {
             });
 
             // ============ Load Schedule ============
-            document.getElementById('loadScheduleBtn').addEventListener('click', function() {
+            document.getElementById('loadScheduleBtn').addEventListener('click', function () {
                 loadSchedule();
             });
 
             function loadSchedule() {
                 const classId = document.getElementById('filterClass').value;
                 const templateName = document.getElementById('filterTemplate').value;
-                
+
                 if (!classId || classId === '0') {
                     showToast('Выберите класс', 'warning');
                     return;
@@ -2631,13 +2838,13 @@ function getTeacherFullName($teacher) {
                     showToast('Выберите шаблон', 'warning');
                     return;
                 }
-                
+
                 const formData = new FormData();
                 formData.append('action', 'get_schedule');
                 formData.append('class_id', classId);
                 formData.append('template_name', templateName);
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success && result.data) {
                         renderSchedule(result.data);
                         localStorage.setItem('schedule2_class_id', classId);
@@ -2653,7 +2860,7 @@ function getTeacherFullName($teacher) {
                 const lessons = data.lessons;
                 const schedule = data.schedule;
                 const dayNames = data.day_names;
-                
+
                 if (!subgroups || subgroups.length === 0 || !lessons || lessons.length === 0) {
                     container.innerHTML = `
                         <div class="text-center no-results">
@@ -2664,7 +2871,7 @@ function getTeacherFullName($teacher) {
                     `;
                     return;
                 }
-                
+
                 let html = `
                     <div class="schedule-grid">
                         <div class="table-responsive">
@@ -2675,26 +2882,26 @@ function getTeacherFullName($teacher) {
                                             Урок
                                         </th>
                                 `;
-                
-                subgroups.forEach(function(subgroup) {
+
+                subgroups.forEach(function (subgroup) {
                     html += `<th class="text-center" style="min-width: 80px;">
                                 <div class="subgroup-header">${subgroup.name}</div>
                              </th>`;
                 });
-                
+
                 html += `
                                     </tr>
                                 </thead>
                                 <tbody>
                 `;
-                
+
                 let current_day = 0;
-                lessons.forEach(function(lesson) {
+                lessons.forEach(function (lesson) {
                     const isLunch = lesson.lesson_number.indexOf('Обед') !== -1 || (lesson.description && lesson.description.indexOf('Обед') !== -1);
                     const rowClass = isLunch ? 'lunch-row' : '';
                     const dayChanged = current_day !== lesson.day_of_week;
                     current_day = lesson.day_of_week;
-                    
+
                     html += `<tr class="${rowClass}" data-lesson-id="${lesson.id}">
                                 <td style="position: sticky; left: 0; background: #fff; z-index: 5;" class="row-header">
                                     ${dayChanged ? `<span class="day">${dayNames[lesson.day_of_week]}</span>` : ''}
@@ -2706,12 +2913,12 @@ function getTeacherFullName($teacher) {
                                     ${lesson.description ? `<br><span class="badge bg-info text-dark" style="font-size: 0.6rem;">${lesson.description}</span>` : ''}
                                 </td>
                     `;
-                    
-                    subgroups.forEach(function(subgroup) {
+
+                    subgroups.forEach(function (subgroup) {
                         const key = lesson.id + '_' + subgroup.id;
                         const cell = schedule[key] || null;
                         const hasData = cell && (cell.teacher_id || cell.subject_id || cell.room_id || cell.student_group_id);
-                        
+
                         html += `
                             <td class="text-center align-middle" data-subgroup-id="${subgroup.id}">
                                 <div class="cell-content" 
@@ -2727,7 +2934,7 @@ function getTeacherFullName($teacher) {
                                      draggable="${hasData ? 'true' : 'false'}"
                                      onclick="openEditModal(this)">
                         `;
-                        
+
                         if (hasData) {
                             if (cell.subject_name) {
                                 html += `<div class="subject">${cell.subject_name}</div>`;
@@ -2757,7 +2964,7 @@ function getTeacherFullName($teacher) {
                                          ondragend="event.stopPropagation(); onGroupDragEnd(event)">
                                         <i class="bi bi-people"></i> ${cell.group_name}
                                         <div class="group-tooltip" id="tooltip_${cell.id}">
-                                            ${tooltipData || '<div class="fw-bold">'+cell.group_name+'</div><div class="student-count mt-1">Загрузка...</div>'}
+                                            ${tooltipData || '<div class="fw-bold">' + cell.group_name + '</div><div class="student-count mt-1">Загрузка...</div>'}
                                         </div>
                                     </div>
                                 `;
@@ -2775,23 +2982,23 @@ function getTeacherFullName($teacher) {
                                          <i class="bi bi-people"></i>
                                      </div>`;
                         }
-                        
+
                         html += `
                                 </div>
                             </td>
                         `;
                     });
-                    
+
                     html += `</tr>`;
                 });
-                
+
                 html += `
                                 </tbody>
                             </table>
                         </div>
                     </div>
                 `;
-                
+
                 container.innerHTML = html;
                 state.currentSchedule = data;
             }
@@ -2807,25 +3014,25 @@ function getTeacherFullName($teacher) {
                             updateAllGroupDisplays();
                             return;
                         }
-                    } catch (e) {}
+                    } catch (e) { }
                 }
-                
+
                 const formData = new FormData();
                 formData.append('action', 'get_all_groups');
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success && result.data) {
                         const cache = {};
-                        result.data.forEach(function(group) {
+                        result.data.forEach(function (group) {
                             cache[group.id] = group;
                         });
                         state.groupsCache = cache;
-                        
+
                         localStorage.setItem('schedule2_groups_cache', JSON.stringify({
                             timestamp: Date.now(),
                             groups: cache
                         }));
-                        
+
                         updateAllGroupDisplays();
                     }
                 });
@@ -2838,13 +3045,13 @@ function getTeacherFullName($teacher) {
             function getGroupTooltipData(groupId) {
                 const group = getGroupData(groupId);
                 if (!group) return null;
-                
+
                 const students = group.students || [];
                 let html = `<div class="fw-bold">${group.name}</div>`;
                 html += `<div class="student-count mt-1">${students.length} учеников</div>`;
                 if (students.length > 0) {
                     html += `<div class="mt-1">`;
-                    students.slice(0, 5).forEach(function(s) {
+                    students.slice(0, 5).forEach(function (s) {
                         html += `<div class="student-item">${s.last_name} ${s.first_name}</div>`;
                     });
                     if (students.length > 5) {
@@ -2856,7 +3063,7 @@ function getTeacherFullName($teacher) {
             }
 
             function updateAllGroupDisplays() {
-                document.querySelectorAll('.group-badge.has-group').forEach(function(el) {
+                document.querySelectorAll('.group-badge.has-group').forEach(function (el) {
                     const groupId = el.getAttribute('data-group-id');
                     if (groupId) {
                         const tooltipData = getGroupTooltipData(parseInt(groupId));
@@ -2869,12 +3076,12 @@ function getTeacherFullName($teacher) {
                         }
                     }
                 });
-                
+
                 const classId = document.getElementById('groupClassFilter').value;
                 if (classId && classId !== '0') {
                     loadGroupsForPanel(classId);
                 }
-                
+
                 const gmClassId = document.getElementById('groupsClassFilter').value;
                 if (gmClassId && gmClassId !== '0') {
                     loadGroupsForManager(gmClassId);
@@ -2883,8 +3090,8 @@ function getTeacherFullName($teacher) {
 
             // ============ Edit Cell Modal ============
             const editModal = document.getElementById('editCellModal');
-            
-            window.openEditModal = function(element) {
+
+            window.openEditModal = function (element) {
                 if (element.tagName !== 'DIV' || !element.classList.contains('cell-content')) {
                     const parent = element.closest('.cell-content');
                     if (parent) {
@@ -2893,10 +3100,10 @@ function getTeacherFullName($teacher) {
                         return;
                     }
                 }
-                
+
                 state.currentCell = element;
                 state.currentScheduleId = element.getAttribute('data-schedule-id');
-                
+
                 const lessonId = element.getAttribute('data-lesson-id');
                 const subgroupId = element.getAttribute('data-subgroup-id');
                 const teacherId = element.getAttribute('data-teacher-id');
@@ -2904,14 +3111,14 @@ function getTeacherFullName($teacher) {
                 const roomId = element.getAttribute('data-room-id');
                 const additional = element.getAttribute('data-additional');
                 const groupId = element.getAttribute('data-group-id');
-                
+
                 if (!state.currentScheduleId) {
                     const formData = new FormData();
                     formData.append('action', 'create_schedule_cell');
                     formData.append('lesson_id', lessonId);
                     formData.append('subgroup_id', subgroupId);
-                    
-                    ajaxRequest(formData, function(result) {
+
+                    ajaxRequest(formData, function (result) {
                         if (result.success && result.data && result.data.id) {
                             state.currentScheduleId = result.data.id;
                             element.setAttribute('data-schedule-id', result.data.id);
@@ -2934,11 +3141,11 @@ function getTeacherFullName($teacher) {
                 if (rowHeader) {
                     const timeSpan = rowHeader.querySelector('.time');
                     const daySpan = rowHeader.querySelector('.day');
-                    lessonInfo = (daySpan ? daySpan.textContent.trim() + ' ' : '') + 
-                                 (timeSpan ? timeSpan.textContent.trim() : 'Урок');
+                    lessonInfo = (daySpan ? daySpan.textContent.trim() + ' ' : '') +
+                        (timeSpan ? timeSpan.textContent.trim() : 'Урок');
                 }
                 cellInfo.textContent = lessonInfo;
-                
+
                 const modal = new bootstrap.Modal(editModal);
                 modal.show();
             }
@@ -2949,29 +3156,29 @@ function getTeacherFullName($teacher) {
                 document.getElementById('editRoom').value = roomId || '';
                 document.getElementById('editAdditional').value = additional || '';
                 document.getElementById('editGroupId').value = groupId || '';
-                
+
                 state.lastTeacherId = teacherId || '';
                 state.lastSubjectId = subjectId || '';
                 state.lastRoomId = roomId || '';
             }
 
             // ============ Save Cell ============
-            document.getElementById('saveCellBtn').addEventListener('click', function() {
+            document.getElementById('saveCellBtn').addEventListener('click', function () {
                 const form = document.getElementById('editCellForm');
                 const formData = new FormData(form);
-                
+
                 const scheduleId = document.getElementById('editScheduleId').value;
                 if (!scheduleId) {
                     showToast('Ошибка: ID записи не найден', 'danger');
                     return;
                 }
-                
+
                 const cell = state.currentCell;
                 if (cell) {
                     cell.classList.add('cell-updating');
                 }
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success && result.data) {
                         updateCellDisplay(cell || state.currentCell, result.data);
                         const modal = bootstrap.Modal.getInstance(editModal);
@@ -2985,23 +3192,23 @@ function getTeacherFullName($teacher) {
             });
 
             // ============ Clear Cell ============
-            document.getElementById('clearCellBtn').addEventListener('click', function() {
+            document.getElementById('clearCellBtn').addEventListener('click', function () {
                 if (!confirm('Очистить ячейку?')) return;
-                
+
                 const scheduleId = document.getElementById('editScheduleId').value;
                 if (!scheduleId) {
                     showToast('Ошибка: ID записи не найден', 'danger');
                     return;
                 }
-                
+
                 const formData = new FormData();
                 formData.append('action', 'clear_cell');
                 formData.append('schedule_id', scheduleId);
-                
+
                 const cell = state.currentCell;
                 if (cell) cell.classList.add('cell-updating');
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success && result.data) {
                         updateCellDisplay(cell || state.currentCell, result.data);
                         const modal = bootstrap.Modal.getInstance(editModal);
@@ -3015,7 +3222,7 @@ function getTeacherFullName($teacher) {
             // ============ Update Cell Display ============
             function updateCellDisplay(cell, data) {
                 if (!cell) return;
-                
+
                 const hasGroup = data.student_group_id && data.group_name;
                 cell.setAttribute('data-schedule-id', data.id || '');
                 cell.setAttribute('data-teacher-id', data.teacher_id || '');
@@ -3025,9 +3232,9 @@ function getTeacherFullName($teacher) {
                 cell.setAttribute('data-group-name', data.group_name || '');
                 cell.setAttribute('data-additional', data.additional_info || '');
                 cell.setAttribute('draggable', 'true');
-                
+
                 const hasData = data.teacher_id || data.subject_id || data.room_id || data.student_group_id;
-                
+
                 if (hasData) {
                     let html = '';
                     if (data.subject_name) {
@@ -3043,7 +3250,7 @@ function getTeacherFullName($teacher) {
                     if (data.additional_info) {
                         html += `<div class="small text-muted"><i class="bi bi-info-circle"></i> ${escapeHtml(data.additional_info)}</div>`;
                     }
-                    
+
                     if (hasGroup) {
                         const groupId = data.student_group_id;
                         const tooltipData = getGroupTooltipData(groupId);
@@ -3060,7 +3267,7 @@ function getTeacherFullName($teacher) {
                                  ondragend="event.stopPropagation(); onGroupDragEnd(event)">
                                 <i class="bi bi-people"></i> ${escapeHtml(data.group_name)}
                                 <div class="group-tooltip" id="tooltip_${data.id}">
-                                    ${tooltipData || '<div class="fw-bold">'+escapeHtml(data.group_name)+'</div><div class="student-count mt-1">Загрузка...</div>'}
+                                    ${tooltipData || '<div class="fw-bold">' + escapeHtml(data.group_name) + '</div><div class="student-count mt-1">Загрузка...</div>'}
                                 </div>
                             </div>
                         `;
@@ -3069,11 +3276,11 @@ function getTeacherFullName($teacher) {
                                     <i class="bi bi-people"></i>
                                 </div>`;
                     }
-                    
+
                     html += `<div class="drag-handle" title="Перетащите для копирования">
                                 <i class="bi bi-arrows-move"></i>
                             </div>`;
-                    
+
                     cell.innerHTML = html;
                 } else {
                     cell.setAttribute('draggable', 'false');
@@ -3092,29 +3299,29 @@ function getTeacherFullName($teacher) {
             }
 
             // ============ Teacher Auto-fill ============
-            document.getElementById('editTeacher').addEventListener('change', function() {
+            document.getElementById('editTeacher').addEventListener('change', function () {
                 const teacherId = this.value;
                 const autoInfo = document.getElementById('teacherAutoInfo');
                 const autoRoomInfo = document.getElementById('autoRoomInfo');
                 const autoSubjectInfo = document.getElementById('autoSubjectInfo');
-                
+
                 autoInfo.style.display = 'none';
-                
+
                 if (!teacherId) {
                     return;
                 }
-                
+
                 const currentSubject = document.getElementById('editSubject').value;
                 const currentRoom = document.getElementById('editRoom').value;
-                
+
                 const formData = new FormData();
                 formData.append('action', 'get_teacher_data');
                 formData.append('teacher_id', teacherId);
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success && result.data) {
                         let autoText = [];
-                        
+
                         if (result.data.main_room_id) {
                             if (!currentRoom || currentRoom === state.lastRoomId) {
                                 document.getElementById('editRoom').value = result.data.main_room_id;
@@ -3122,24 +3329,24 @@ function getTeacherFullName($teacher) {
                                 autoText.push('кабинет');
                             }
                         }
-                        
+
                         if (result.data.subjects && result.data.subjects.length > 0) {
                             if (!currentSubject || currentSubject === state.lastSubjectId) {
                                 document.getElementById('editSubject').value = result.data.subjects[0].id;
                                 state.lastSubjectId = result.data.subjects[0].id;
                                 autoText.push('предмет');
                             }
-                            
-                            const subjectNames = result.data.subjects.map(function(s) { return s.name; }).join(', ');
+
+                            const subjectNames = result.data.subjects.map(function (s) { return s.name; }).join(', ');
                             autoSubjectInfo.textContent = ' (Предметы: ' + subjectNames + ')';
                         } else {
                             autoSubjectInfo.textContent = ' (Нет назначенных предметов)';
                         }
-                        
+
                         if (autoText.length > 0) {
                             const roomName = document.getElementById('editRoom').options[document.getElementById('editRoom').selectedIndex]?.text || '';
-                            autoRoomInfo.textContent = 'Авто: ' + autoText.join(', ') + 
-                                                      (roomName ? ' → ' + roomName : '');
+                            autoRoomInfo.textContent = 'Авто: ' + autoText.join(', ') +
+                                (roomName ? ' → ' + roomName : '');
                             autoInfo.style.display = 'block';
                         }
                     }
@@ -3149,21 +3356,21 @@ function getTeacherFullName($teacher) {
             // ============ Group Panel ============
             function loadGroupsForPanel(classId) {
                 const container = document.getElementById('groupList');
-                
-                const cachedGroups = Object.values(state.groupsCache).filter(function(g) {
+
+                const cachedGroups = Object.values(state.groupsCache).filter(function (g) {
                     return classId === '0' || g.class_id == classId;
                 });
-                
+
                 if (cachedGroups.length > 0) {
                     renderPanelGroups(cachedGroups, container);
                     return;
                 }
-                
+
                 const formData = new FormData();
                 formData.append('action', 'get_groups_by_class');
                 formData.append('class_id', classId);
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success && result.data) {
                         renderPanelGroups(result.data, container);
                     }
@@ -3175,13 +3382,13 @@ function getTeacherFullName($teacher) {
                     container.innerHTML = '<div class="no-groups">Нет групп для этого класса</div>';
                     return;
                 }
-                
-                const sorted = groups.sort(function(a, b) {
+
+                const sorted = groups.sort(function (a, b) {
                     return a.name.localeCompare(b.name);
                 });
-                
+
                 let html = '';
-                sorted.forEach(function(group) {
+                sorted.forEach(function (group) {
                     const active = state.selectedGroupId == group.id ? 'active' : '';
                     html += `
                         <div class="group-item ${active}" 
@@ -3196,13 +3403,13 @@ function getTeacherFullName($teacher) {
                     `;
                 });
                 container.innerHTML = html;
-                
+
                 // Важно: добавляем обработчики drag для групп из панели
-                document.querySelectorAll('.group-item[draggable="true"]').forEach(function(el) {
+                document.querySelectorAll('.group-item[draggable="true"]').forEach(function (el) {
                     // Удаляем старые обработчики, если есть
                     el.removeEventListener('dragstart', onGroupItemDragStart);
                     el.removeEventListener('dragend', onGroupItemDragEnd);
-                    
+
                     el.addEventListener('dragstart', onGroupItemDragStart);
                     el.addEventListener('dragend', onGroupItemDragEnd);
                 });
@@ -3212,7 +3419,7 @@ function getTeacherFullName($teacher) {
             function onGroupItemDragStart(e) {
                 const groupId = this.getAttribute('data-group-id');
                 const groupName = this.getAttribute('data-group-name');
-                
+
                 e.dataTransfer.setData('text/plain', JSON.stringify({
                     type: 'group',
                     id: groupId,
@@ -3226,23 +3433,23 @@ function getTeacherFullName($teacher) {
                 this.style.opacity = '1';
             }
 
-            window.selectGroupTool = function(groupId, groupName) {
+            window.selectGroupTool = function (groupId, groupName) {
                 state.selectedGroupId = groupId;
                 state.selectedGroupName = groupName;
-                
-                document.querySelectorAll('.group-item').forEach(function(el) {
+
+                document.querySelectorAll('.group-item').forEach(function (el) {
                     el.classList.remove('active');
                 });
-                document.querySelectorAll('.group-item').forEach(function(el) {
+                document.querySelectorAll('.group-item').forEach(function (el) {
                     if (el.getAttribute('onclick').includes('selectGroupTool(' + groupId)) {
                         el.classList.add('active');
                     }
                 });
-                
+
                 showToast('Выбрана группа: ' + groupName, 'info');
             };
 
-            document.getElementById('groupClassFilter').addEventListener('change', function() {
+            document.getElementById('groupClassFilter').addEventListener('change', function () {
                 const classId = this.value;
                 if (classId && classId !== '0') {
                     loadGroupsForPanel(classId);
@@ -3253,17 +3460,17 @@ function getTeacherFullName($teacher) {
             });
 
             // ============ Groups Modal ============
-            document.getElementById('openGroupsModalBtn').addEventListener('click', function() {
+            document.getElementById('openGroupsModalBtn').addEventListener('click', function () {
                 const modal = new bootstrap.Modal(document.getElementById('groupsModal'));
                 modal.show();
-                
+
                 const classId = document.getElementById('groupsClassFilter').value;
                 if (classId && classId !== '0') {
                     loadGroupsForManager(classId);
                 }
             });
 
-            document.getElementById('groupsClassFilter').addEventListener('change', function() {
+            document.getElementById('groupsClassFilter').addEventListener('change', function () {
                 const classId = this.value;
                 if (classId && classId !== '0') {
                     loadGroupsForManager(classId);
@@ -3275,21 +3482,21 @@ function getTeacherFullName($teacher) {
 
             function loadGroupsForManager(classId) {
                 const container = document.getElementById('groupsList');
-                
-                const cachedGroups = Object.values(state.groupsCache).filter(function(g) {
+
+                const cachedGroups = Object.values(state.groupsCache).filter(function (g) {
                     return g.class_id == classId;
                 });
-                
+
                 if (cachedGroups.length > 0) {
                     renderManagerGroups(cachedGroups, container);
                     return;
                 }
-                
+
                 const formData = new FormData();
                 formData.append('action', 'get_groups_by_class');
                 formData.append('class_id', classId);
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success && result.data) {
                         renderManagerGroups(result.data, container);
                     }
@@ -3302,13 +3509,13 @@ function getTeacherFullName($teacher) {
                     document.getElementById('groupMembersPanel').style.display = 'none';
                     return;
                 }
-                
-                const sorted = groups.sort(function(a, b) {
+
+                const sorted = groups.sort(function (a, b) {
                     return a.name.localeCompare(b.name);
                 });
-                
+
                 let html = '<div class="list-group">';
-                sorted.forEach(function(group) {
+                sorted.forEach(function (group) {
                     html += `
                         <div class="list-group-item d-flex justify-content-between align-items-center">
                             <span onclick="showGroupMembers(${group.id})" style="cursor: pointer; flex: 1;">
@@ -3331,39 +3538,39 @@ function getTeacherFullName($teacher) {
             }
 
             // ============ Показать участников группы ============
-            window.showGroupMembers = function(groupId) {
+            window.showGroupMembers = function (groupId) {
                 const panel = document.getElementById('groupMembersPanel');
                 const list = document.getElementById('groupMembersList');
                 const nameDisplay = document.getElementById('selectedGroupNameDisplay');
-                
+
                 panel.style.display = 'block';
-                
+
                 const groupData = getGroupData(groupId);
                 if (groupData) {
                     nameDisplay.textContent = 'Группа: ' + groupData.name + ' (Класс: ' + (groupData.class_id || '-') + ')';
                     renderGroupMembers(groupData.students || [], list, groupId);
                     return;
                 }
-                
+
                 nameDisplay.textContent = 'Загрузка...';
                 list.innerHTML = '<p class="text-muted small">Загрузка...</p>';
-                
+
                 const membersContent = document.getElementById('membersSectionContent');
                 const membersIcon = document.querySelector('#membersSectionToggle i');
                 membersContent.classList.remove('collapsed');
                 membersContent.classList.add('expanded');
                 membersIcon.className = 'bi bi-chevron-up';
                 state.membersSectionCollapsed = false;
-                
+
                 const formData = new FormData();
                 formData.append('action', 'get_group_data');
                 formData.append('group_id', groupId);
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success && result.data) {
                         const group = result.data.group;
                         const students = result.data.students || [];
-                        
+
                         if (state.groupsCache[groupId]) {
                             state.groupsCache[groupId].students = students;
                             state.groupsCache[groupId].student_count = students.length;
@@ -3372,7 +3579,7 @@ function getTeacherFullName($teacher) {
                                 groups: state.groupsCache
                             }));
                         }
-                        
+
                         nameDisplay.textContent = 'Группа: ' + group.name + ' (Класс: ' + (group.class_id || '-') + ')';
                         renderGroupMembers(students, list, groupId);
                     }
@@ -3384,9 +3591,9 @@ function getTeacherFullName($teacher) {
                     list.innerHTML = '<p class="text-muted small">Нет участников в группе</p>';
                     return;
                 }
-                
+
                 let html = '<ul class="list-group">';
-                students.forEach(function(s) {
+                students.forEach(function (s) {
                     html += `
                         <li class="list-group-item d-flex justify-content-between align-items-center">
                             ${s.last_name} ${s.first_name} ${s.patronymic || ''}
@@ -3402,15 +3609,15 @@ function getTeacherFullName($teacher) {
             }
 
             // ============ Удаление участника из группы ============
-            window.removeStudentFromGroup = function(groupId, studentId) {
+            window.removeStudentFromGroup = function (groupId, studentId) {
                 if (!confirm('Удалить этого ученика из группы?')) return;
-                
+
                 const formData = new FormData();
                 formData.append('action', 'remove_student_from_group');
                 formData.append('group_id', groupId);
                 formData.append('student_id', studentId);
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success && result.data) {
                         if (state.groupsCache[groupId]) {
                             state.groupsCache[groupId].students = result.data.students || [];
@@ -3420,44 +3627,44 @@ function getTeacherFullName($teacher) {
                                 groups: state.groupsCache
                             }));
                         }
-                        
+
                         const gmClassId = document.getElementById('groupsClassFilter').value;
                         if (gmClassId && gmClassId !== '0') {
                             loadGroupsForManager(gmClassId);
                         }
-                        
+
                         const panelClass = document.getElementById('groupClassFilter').value;
                         if (panelClass && panelClass !== '0') {
                             loadGroupsForPanel(panelClass);
                         }
-                        
+
                         showGroupMembers(groupId);
-                        
+
                         const editModal = document.getElementById('editGroupModal');
                         if (editModal && editModal.classList.contains('show')) {
                             loadEditGroupData(groupId);
                         }
-                        
+
                         updateAllGroupDisplays();
-                        
+
                         showToast('Участник удалён из группы', 'success');
                     }
                 });
             };
 
             // ============ Открыть редактирование группы ============
-            window.openEditGroupModal = function(groupId) {
+            window.openEditGroupModal = function (groupId) {
                 const modal = new bootstrap.Modal(document.getElementById('editGroupModal'));
                 modal.show();
-                
+
                 document.getElementById('editGroupId').value = groupId;
-                
+
                 const groupData = getGroupData(groupId);
                 if (groupData) {
                     loadEditGroupDataFromCache(groupId, groupData);
                     return;
                 }
-                
+
                 loadEditGroupData(groupId);
             };
 
@@ -3466,10 +3673,10 @@ function getTeacherFullName($teacher) {
                 document.getElementById('editGroupClassDisplay').textContent = 'Класс: ' + (groupData.class_id || '-');
                 document.getElementById('editGroupStudentCount').textContent = (groupData.student_count || 0) + ' учеников';
                 document.getElementById('editGroupClassId').value = groupData.class_id || 0;
-                
+
                 const container = document.getElementById('editGroupCurrentStudents');
                 renderCurrentStudents(container, groupId, groupData.students || []);
-                
+
                 const classId = groupData.class_id || 0;
                 document.getElementById('editGroupFilterClass').value = classId;
                 loadEditGroupStudents(classId, groupId);
@@ -3479,12 +3686,12 @@ function getTeacherFullName($teacher) {
                 const formData = new FormData();
                 formData.append('action', 'get_group_data');
                 formData.append('group_id', groupId);
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success && result.data) {
                         const group = result.data.group;
                         const students = result.data.students || [];
-                        
+
                         if (state.groupsCache[groupId]) {
                             state.groupsCache[groupId].students = students;
                             state.groupsCache[groupId].student_count = students.length;
@@ -3493,15 +3700,15 @@ function getTeacherFullName($teacher) {
                                 groups: state.groupsCache
                             }));
                         }
-                        
+
                         document.getElementById('editGroupNameDisplay').textContent = group.name;
                         document.getElementById('editGroupClassDisplay').textContent = 'Класс: ' + (group.class_id || '-');
                         document.getElementById('editGroupStudentCount').textContent = students.length + ' учеников';
                         document.getElementById('editGroupClassId').value = group.class_id || 0;
-                        
+
                         const container = document.getElementById('editGroupCurrentStudents');
                         renderCurrentStudents(container, groupId, students);
-                        
+
                         const classId = group.class_id || 0;
                         document.getElementById('editGroupFilterClass').value = classId;
                         loadEditGroupStudents(classId, groupId);
@@ -3514,9 +3721,9 @@ function getTeacherFullName($teacher) {
                     container.innerHTML = '<p class="text-muted small">Нет учеников в группе</p>';
                     return;
                 }
-                
+
                 let html = '<ul class="list-group">';
-                students.forEach(function(s) {
+                students.forEach(function (s) {
                     html += `
                         <li class="list-group-item d-flex justify-content-between align-items-center">
                             ${s.last_name} ${s.first_name} ${s.patronymic || ''}
@@ -3536,25 +3743,25 @@ function getTeacherFullName($teacher) {
                 const formData = new FormData();
                 formData.append('action', 'get_students_for_group');
                 formData.append('class_id', classId || 0);
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success && result.data) {
                         if (result.data.length === 0) {
                             container.innerHTML = '<p class="text-muted small">Нет учеников</p>';
                             return;
                         }
-                        
+
                         const currentIds = [];
-                        document.querySelectorAll('#editGroupCurrentStudents .list-group-item').forEach(function(el) {
+                        document.querySelectorAll('#editGroupCurrentStudents .list-group-item').forEach(function (el) {
                             const onclickAttr = el.querySelector('button')?.getAttribute('onclick') || '';
                             const match = onclickAttr.match(/removeStudentFromGroup\(\d+, (\d+)\)/);
                             if (match) {
                                 currentIds.push(parseInt(match[1]));
                             }
                         });
-                        
+
                         let html = '';
-                        result.data.forEach(function(student) {
+                        result.data.forEach(function (student) {
                             const checked = currentIds.includes(student.id) ? 'checked' : '';
                             html += `
                                 <div class="form-check">
@@ -3572,24 +3779,24 @@ function getTeacherFullName($teacher) {
             }
 
             // ============ Обновить группу ============
-            document.getElementById('editGroupUpdateBtn').addEventListener('click', function() {
+            document.getElementById('editGroupUpdateBtn').addEventListener('click', function () {
                 const groupId = document.getElementById('editGroupId').value;
                 if (!groupId) {
                     showToast('Ошибка: ID группы не найден', 'danger');
                     return;
                 }
-                
+
                 const selected = [];
-                document.querySelectorAll('#editGroupStudentList .edit-group-student-checkbox:checked').forEach(function(cb) {
+                document.querySelectorAll('#editGroupStudentList .edit-group-student-checkbox:checked').forEach(function (cb) {
                     selected.push(cb.value);
                 });
-                
+
                 const formData = new FormData();
                 formData.append('action', 'update_group_students');
                 formData.append('group_id', groupId);
                 formData.append('students', JSON.stringify(selected));
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success) {
                         if (state.groupsCache[groupId]) {
                             state.groupsCache[groupId].students = result.data.students || [];
@@ -3599,94 +3806,94 @@ function getTeacherFullName($teacher) {
                                 groups: state.groupsCache
                             }));
                         }
-                        
+
                         loadEditGroupData(groupId);
                         showGroupMembers(groupId);
-                        
+
                         const panelClass = document.getElementById('groupClassFilter').value;
                         if (panelClass && panelClass !== '0') {
                             loadGroupsForPanel(panelClass);
                         }
-                        
+
                         const gmClassId = document.getElementById('groupsClassFilter').value;
                         if (gmClassId && gmClassId !== '0') {
                             loadGroupsForManager(gmClassId);
                         }
-                        
+
                         updateAllGroupDisplays();
-                        
+
                         showToast('Состав группы обновлён', 'success');
                     }
                 });
             });
 
             // ============ Фильтр учеников в редактировании группы ============
-            document.getElementById('editGroupFilterClass').addEventListener('change', function() {
+            document.getElementById('editGroupFilterClass').addEventListener('change', function () {
                 const classId = this.value;
                 const groupId = document.getElementById('editGroupId').value;
                 loadEditGroupStudents(classId, groupId);
             });
 
             // ============ Удаление группы полностью ============
-            document.getElementById('editGroupDeleteBtn').addEventListener('click', function() {
+            document.getElementById('editGroupDeleteBtn').addEventListener('click', function () {
                 const groupId = document.getElementById('editGroupId').value;
                 if (!groupId) {
                     showToast('Ошибка: ID группы не найден', 'danger');
                     return;
                 }
-                
+
                 if (!confirm('Удалить эту группу полностью? Это действие нельзя отменить.')) return;
-                
+
                 const formData = new FormData();
                 formData.append('action', 'delete_group');
                 formData.append('group_id', groupId);
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success) {
                         delete state.groupsCache[groupId];
                         localStorage.setItem('schedule2_groups_cache', JSON.stringify({
                             timestamp: Date.now(),
                             groups: state.groupsCache
                         }));
-                        
+
                         const editModal = bootstrap.Modal.getInstance(document.getElementById('editGroupModal'));
                         if (editModal) editModal.hide();
-                        
+
                         const gmClassId = document.getElementById('groupsClassFilter').value;
                         if (gmClassId && gmClassId !== '0') {
                             loadGroupsForManager(gmClassId);
                         }
-                        
+
                         const panelClass = document.getElementById('groupClassFilter').value;
                         if (panelClass && panelClass !== '0') {
                             loadGroupsForPanel(panelClass);
                         }
-                        
+
                         document.getElementById('groupMembersPanel').style.display = 'none';
                         updateAllGroupDisplays();
-                        
+
                         showToast('Группа удалена', 'success');
                     }
                 });
             });
 
             // ============ Создание группы ============
-            document.getElementById('showCreateGroupBtn').addEventListener('click', function() {
+            document.getElementById('showCreateGroupBtn').addEventListener('click', function () {
                 const groupsModal = bootstrap.Modal.getInstance(document.getElementById('groupsModal'));
                 if (groupsModal) groupsModal.hide();
-                
+
                 const classId = document.getElementById('groupsClassFilter').value;
                 if (classId && classId !== '0') {
                     document.getElementById('newGroupClass').value = classId;
                 }
-                
+
                 const modal = new bootstrap.Modal(document.getElementById('createGroupModal'));
                 modal.show();
-                
+
                 loadStudentsForGroup(classId);
             });
 
-            document.getElementById('newGroupClass').addEventListener('change', function() {
+            document.getElementById('newGroupClass').addEventListener('change', function () {
                 const classId = this.value;
                 if (classId && classId !== '0') {
                     loadStudentsForGroup(classId);
@@ -3694,7 +3901,7 @@ function getTeacherFullName($teacher) {
                 }
             });
 
-            document.getElementById('newGroupFilterClass').addEventListener('change', function() {
+            document.getElementById('newGroupFilterClass').addEventListener('change', function () {
                 const classId = this.value;
                 if (classId && classId !== '0') {
                     loadStudentsForGroup(classId);
@@ -3703,24 +3910,24 @@ function getTeacherFullName($teacher) {
 
             function loadStudentsForGroup(classId) {
                 const container = document.getElementById('newGroupStudentsList');
-                
+
                 if (!classId || classId === '0') {
                     container.innerHTML = '<p class="text-muted small">Выберите класс для загрузки учеников</p>';
                     return;
                 }
-                
+
                 const formData = new FormData();
                 formData.append('action', 'get_students_for_group');
                 formData.append('class_id', classId);
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success && result.data) {
                         if (result.data.length === 0) {
                             container.innerHTML = '<p class="text-muted small">Нет учеников в этом классе</p>';
                             return;
                         }
                         let html = '';
-                        result.data.forEach(function(student) {
+                        result.data.forEach(function (student) {
                             html += `
                                 <div class="form-check">
                                     <input class="form-check-input student-checkbox" type="checkbox" value="${student.id}" id="student_${student.id}">
@@ -3737,10 +3944,10 @@ function getTeacherFullName($teacher) {
             }
 
             // ============ Create Group ============
-            document.getElementById('createGroupBtn').addEventListener('click', function() {
+            document.getElementById('createGroupBtn').addEventListener('click', function () {
                 const name = document.getElementById('newGroupName').value.trim();
                 const classId = document.getElementById('newGroupClass').value;
-                
+
                 if (!name) {
                     showToast('Введите название группы', 'warning');
                     return;
@@ -3749,24 +3956,24 @@ function getTeacherFullName($teacher) {
                     showToast('Выберите класс для группы', 'warning');
                     return;
                 }
-                
+
                 const selected = [];
-                document.querySelectorAll('#newGroupStudentsList .student-checkbox:checked').forEach(function(cb) {
+                document.querySelectorAll('#newGroupStudentsList .student-checkbox:checked').forEach(function (cb) {
                     selected.push(cb.value);
                 });
-                
+
                 if (selected.length === 0) {
                     showToast('Выберите хотя бы одного ученика', 'warning');
                     return;
                 }
-                
+
                 const formData = new FormData();
                 formData.append('action', 'create_group');
                 formData.append('group_name', name);
                 formData.append('class_id', classId);
                 formData.append('students', JSON.stringify(selected));
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success) {
                         if (result.data) {
                             state.groupsCache[result.data.id] = {
@@ -3781,15 +3988,15 @@ function getTeacherFullName($teacher) {
                                 groups: state.groupsCache
                             }));
                         }
-                        
+
                         document.getElementById('newGroupName').value = '';
-                        document.querySelectorAll('#newGroupStudentsList .student-checkbox:checked').forEach(function(cb) {
+                        document.querySelectorAll('#newGroupStudentsList .student-checkbox:checked').forEach(function (cb) {
                             cb.checked = false;
                         });
-                        
+
                         const modal = bootstrap.Modal.getInstance(document.getElementById('createGroupModal'));
                         if (modal) modal.hide();
-                        
+
                         const filterClass = document.getElementById('groupClassFilter').value;
                         if (filterClass && filterClass !== '0') {
                             loadGroupsForPanel(filterClass);
@@ -3798,7 +4005,7 @@ function getTeacherFullName($teacher) {
                         if (groupsClass && groupsClass !== '0') {
                             loadGroupsForManager(groupsClass);
                         }
-                        
+
                         const groupsModal = new bootstrap.Modal(document.getElementById('groupsModal'));
                         groupsModal.show();
                     }
@@ -3806,7 +4013,7 @@ function getTeacherFullName($teacher) {
             });
 
             // ============ Открыть редактирование группы из значка ============
-            window.openEditGroupModalFromBadge = function(element) {
+            window.openEditGroupModalFromBadge = function (element) {
                 const groupId = element.getAttribute('data-group-id');
                 if (groupId) {
                     openEditGroupModal(parseInt(groupId));
@@ -3814,10 +4021,10 @@ function getTeacherFullName($teacher) {
             };
 
             // ============ Проверка конфликтов ============
-            document.getElementById('checkConflictsBtn').addEventListener('click', function() {
+            document.getElementById('checkConflictsBtn').addEventListener('click', function () {
                 const modal = new bootstrap.Modal(document.getElementById('conflictModal'));
                 modal.show();
-                
+
                 const container = document.getElementById('conflictResult');
                 container.innerHTML = `
                     <div class="text-center py-4">
@@ -3827,10 +4034,10 @@ function getTeacherFullName($teacher) {
                         <p class="mt-2 text-muted">Проверка конфликтов...</p>
                     </div>
                 `;
-                
+
                 const classId = document.getElementById('filterClass').value;
                 const templateName = document.getElementById('filterTemplate').value;
-                
+
                 if (!classId || classId === '0') {
                     container.innerHTML = `
                         <div class="alert alert-warning">
@@ -3840,18 +4047,18 @@ function getTeacherFullName($teacher) {
                     `;
                     return;
                 }
-                
+
                 const formData = new FormData();
                 formData.append('action', 'check_all_conflicts');
                 formData.append('class_id', classId);
                 formData.append('template_name', templateName);
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success && result.data) {
                         const conflicts = result.data.conflicts || [];
                         const totalStudents = result.data.total_students || 0;
                         const studentsWithConflicts = result.data.students_with_conflicts || 0;
-                        
+
                         if (conflicts.length === 0) {
                             container.innerHTML = `
                                 <div class="alert alert-success">
@@ -3861,18 +4068,18 @@ function getTeacherFullName($teacher) {
                             `;
                             return;
                         }
-                        
+
                         let html = `
                             <div class="alert alert-danger">
                                 <i class="bi bi-exclamation-triangle"></i> 
                                 Найдено <strong>${studentsWithConflicts}</strong> учеников с конфликтами из ${totalStudents} всего
                             </div>
                         `;
-                        
-                        conflicts.forEach(function(item) {
+
+                        conflicts.forEach(function (item) {
                             const student = item.student;
                             const studentConflicts = item.conflicts;
-                            
+
                             html += `
                                 <div class="conflict-item">
                                     <div class="conflict-header">
@@ -3887,18 +4094,18 @@ function getTeacherFullName($teacher) {
                                         </span>
                                     </div>
                             `;
-                            
-                            studentConflicts.forEach(function(conflict) {
+
+                            studentConflicts.forEach(function (conflict) {
                                 const dayName = ['', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'][conflict.day_of_week] || conflict.day_of_week;
-                                
+
                                 html += `
                                     <div class="mt-2">
                                         <div class="text-muted small mb-1">
-                                            <i class="bi bi-clock"></i> ${dayName}, ${conflict.start_time.substring(0,5)}-${conflict.end_time.substring(0,5)}
+                                            <i class="bi bi-clock"></i> ${dayName}, ${conflict.start_time.substring(0, 5)}-${conflict.end_time.substring(0, 5)}
                                         </div>
                                 `;
-                                
-                                conflict.lessons.forEach(function(lesson, idx) {
+
+                                conflict.lessons.forEach(function (lesson, idx) {
                                     const isFirst = idx === 0;
                                     html += `
                                         <div class="lesson-item ${isFirst ? '' : 'conflict-lesson'}">
@@ -3924,13 +4131,13 @@ function getTeacherFullName($teacher) {
                                         </div>
                                     `;
                                 });
-                                
+
                                 html += `</div>`;
                             });
-                            
+
                             html += `</div>`;
                         });
-                        
+
                         container.innerHTML = html;
                     } else {
                         container.innerHTML = `
@@ -3944,14 +4151,14 @@ function getTeacherFullName($teacher) {
             });
 
             // ============ Удаление группы с ячейки ============
-            window.removeGroupFromCell = function(scheduleId) {
+            window.removeGroupFromCell = function (scheduleId) {
                 if (!confirm('Удалить группу с этой ячейки для устранения конфликта?')) return;
-                
+
                 const formData = new FormData();
                 formData.append('action', 'remove_group_from_cell');
                 formData.append('schedule_id', scheduleId);
-                
-                ajaxRequest(formData, function(result) {
+
+                ajaxRequest(formData, function (result) {
                     if (result.success) {
                         // Обновляем список конфликтов
                         document.getElementById('checkConflictsBtn').click();
@@ -3961,11 +4168,11 @@ function getTeacherFullName($teacher) {
             };
 
             // ============ Открыть редактирование группы из конфликта ============
-            window.openEditGroupModalFromConflict = function(groupId) {
+            window.openEditGroupModalFromConflict = function (groupId) {
                 // Закрываем модальное окно конфликтов
                 const conflictModal = bootstrap.Modal.getInstance(document.getElementById('conflictModal'));
                 if (conflictModal) conflictModal.hide();
-                
+
                 // Открываем редактирование группы
                 openEditGroupModal(groupId);
             };
@@ -3976,31 +4183,31 @@ function getTeacherFullName($teacher) {
             let ghostElement = null;
 
             // Обработчик dragstart для ячеек
-            document.addEventListener('dragstart', function(e) {
+            document.addEventListener('dragstart', function (e) {
                 // Проверяем, что это не группа из панели (у них свои обработчики)
                 if (e.target.closest('.group-item')) {
                     return;
                 }
-                
+
                 const cell = e.target.closest('.cell-content');
                 if (!cell) return;
-                
+
                 const teacherId = cell.getAttribute('data-teacher-id');
                 const subjectId = cell.getAttribute('data-subject-id');
                 const roomId = cell.getAttribute('data-room-id');
                 const groupId = cell.getAttribute('data-group-id');
-                
+
                 if (!teacherId && !subjectId && !roomId && !groupId) {
                     e.preventDefault();
                     return;
                 }
-                
+
                 const scheduleId = cell.getAttribute('data-schedule-id');
                 if (!scheduleId) {
                     e.preventDefault();
                     return;
                 }
-                
+
                 dragData = {
                     type: 'cell',
                     scheduleId: scheduleId,
@@ -4010,60 +4217,60 @@ function getTeacherFullName($teacher) {
                     groupId: groupId || '',
                     additional: cell.getAttribute('data-additional') || ''
                 };
-                
+
                 e.dataTransfer.setData('text/plain', JSON.stringify(dragData));
                 e.dataTransfer.effectAllowed = 'copy';
-                
+
                 const subjectName = cell.querySelector('.subject')?.textContent || 'Пусто';
                 const teacherName = cell.querySelector('.teacher')?.textContent || '';
                 ghostElement = document.createElement('div');
                 ghostElement.className = 'drag-ghost';
                 ghostElement.innerHTML = '<div class="subject">' + subjectName + '</div>' +
-                                         (teacherName ? '<div class="teacher">' + teacherName + '</div>' : '');
+                    (teacherName ? '<div class="teacher">' + teacherName + '</div>' : '');
                 ghostElement.style.position = 'fixed';
                 ghostElement.style.pointerEvents = 'none';
                 ghostElement.style.zIndex = '9999';
                 ghostElement.style.left = (e.clientX + 15) + 'px';
                 ghostElement.style.top = (e.clientY + 15) + 'px';
                 document.body.appendChild(ghostElement);
-                
+
                 cell.classList.add('dragging');
                 dragSource = cell;
             });
 
             // Обработчик dragend
-            document.addEventListener('dragend', function(e) {
+            document.addEventListener('dragend', function (e) {
                 if (ghostElement) {
                     ghostElement.remove();
                     ghostElement = null;
                 }
-                
+
                 if (dragSource) {
                     dragSource.classList.remove('dragging');
                     dragSource = null;
                 }
-                
-                document.querySelectorAll('.cell-content.drag-over').forEach(function(el) {
+
+                document.querySelectorAll('.cell-content.drag-over').forEach(function (el) {
                     el.classList.remove('drag-over');
                 });
             });
 
             // Обработчик dragover (единый)
-            document.addEventListener('dragover', function(e) {
+            document.addEventListener('dragover', function (e) {
                 e.preventDefault();
                 e.dataTransfer.dropEffect = 'copy';
-                
+
                 // Обновляем позицию ghost элемента
                 if (ghostElement) {
                     ghostElement.style.left = (e.clientX + 15) + 'px';
                     ghostElement.style.top = (e.clientY + 15) + 'px';
                 }
-                
+
                 const cell = e.target.closest('.cell-content');
-                document.querySelectorAll('.cell-content.drag-over').forEach(function(el) {
+                document.querySelectorAll('.cell-content.drag-over').forEach(function (el) {
                     if (el !== cell) el.classList.remove('drag-over');
                 });
-                
+
                 if (cell) {
                     // Проверяем, есть ли данные для перетаскивания
                     try {
@@ -4078,28 +4285,28 @@ function getTeacherFullName($teacher) {
             });
 
             // Обработчик drop (единый)
-            document.addEventListener('drop', function(e) {
+            document.addEventListener('drop', function (e) {
                 e.preventDefault();
-                
+
                 const cell = e.target.closest('.cell-content');
                 if (!cell) {
-                    document.querySelectorAll('.cell-content.drag-over').forEach(function(el) {
+                    document.querySelectorAll('.cell-content.drag-over').forEach(function (el) {
                         el.classList.remove('drag-over');
                     });
                     return;
                 }
-                
+
                 cell.classList.remove('drag-over');
-                
+
                 if (ghostElement) {
                     ghostElement.remove();
                     ghostElement = null;
                 }
-                
+
                 try {
                     const data = JSON.parse(e.dataTransfer.getData('text/plain'));
                     if (!data) return;
-                    
+
                     // Обработка группы из панели или из ячейки
                     if (data.type === 'group' || data.type === 'group_from_cell') {
                         const scheduleId = cell.getAttribute('data-schedule-id');
@@ -4107,15 +4314,15 @@ function getTeacherFullName($teacher) {
                             showToast('Сначала создайте ячейку (двойной клик)', 'warning');
                             return;
                         }
-                        
+
                         const formData = new FormData();
                         formData.append('action', 'assign_group_to_cell');
                         formData.append('schedule_id', scheduleId);
                         formData.append('group_id', data.id);
-                        
+
                         cell.classList.add('cell-updating');
-                        
-                        ajaxRequest(formData, function(result) {
+
+                        ajaxRequest(formData, function (result) {
                             if (result.success && result.data) {
                                 updateCellDisplay(cell, result.data);
                                 showToast('Группа "' + data.name + '" назначена на ячейку', 'success');
@@ -4126,7 +4333,7 @@ function getTeacherFullName($teacher) {
                         });
                         return;
                     }
-                    
+
                     // Обработка копирования ячейки
                     if (data.type === 'cell') {
                         const targetId = cell.getAttribute('data-schedule-id');
@@ -4134,20 +4341,20 @@ function getTeacherFullName($teacher) {
                             showToast('Сначала создайте ячейку (двойной клик)', 'warning');
                             return;
                         }
-                        
+
                         if (data.scheduleId === targetId) {
                             showToast('Нельзя копировать в ту же ячейку', 'warning');
                             return;
                         }
-                        
+
                         const formData = new FormData();
                         formData.append('action', 'copy_cell');
                         formData.append('source_id', data.scheduleId);
                         formData.append('target_id', targetId);
-                        
+
                         cell.classList.add('cell-updating');
-                        
-                        ajaxRequest(formData, function(result) {
+
+                        ajaxRequest(formData, function (result) {
                             if (result.success && result.data) {
                                 updateCellDisplay(cell, result.data);
                                 showToast('Информация скопирована в ячейку', 'success');
@@ -4157,11 +4364,11 @@ function getTeacherFullName($teacher) {
                             cell.classList.remove('cell-updating');
                         });
                     }
-                    
+
                 } catch (err) {
                     console.log('Drop error:', err);
                 }
-                
+
                 if (dragSource) {
                     dragSource.classList.remove('dragging');
                     dragSource = null;
@@ -4170,17 +4377,17 @@ function getTeacherFullName($teacher) {
             });
 
             // ============ Group Drag from Cell ============
-            window.onGroupDragStart = function(e, element) {
+            window.onGroupDragStart = function (e, element) {
                 const groupId = element.getAttribute('data-group-id');
                 const groupName = element.getAttribute('data-group-name');
-                
+
                 e.dataTransfer.setData('text/plain', JSON.stringify({
                     type: 'group_from_cell',
                     id: groupId,
                     name: groupName
                 }));
                 e.dataTransfer.effectAllowed = 'copy';
-                
+
                 const ghost = document.createElement('div');
                 ghost.className = 'drag-ghost';
                 ghost.innerHTML = '<div><i class="bi bi-people"></i> ' + groupName + '</div>';
@@ -4190,30 +4397,30 @@ function getTeacherFullName($teacher) {
                 ghost.style.left = (e.clientX + 15) + 'px';
                 ghost.style.top = (e.clientY + 15) + 'px';
                 document.body.appendChild(ghost);
-                
+
                 e.dataTransfer.setDragImage(ghost, 0, 0);
-                
-                setTimeout(function() {
+
+                setTimeout(function () {
                     if (ghost.parentNode) {
                         ghost.remove();
                     }
                 }, 100);
             };
 
-            window.onGroupDragEnd = function(e) {
-                document.querySelectorAll('.cell-content.drag-over').forEach(function(el) {
+            window.onGroupDragEnd = function (e) {
+                document.querySelectorAll('.cell-content.drag-over').forEach(function (el) {
                     el.classList.remove('drag-over');
                 });
             };
 
             // ============ Auto-load ============
-            document.addEventListener('DOMContentLoaded', function() {
+            document.addEventListener('DOMContentLoaded', function () {
                 loadAllGroupsToCache();
-                
+
                 const savedClass = localStorage.getItem('schedule2_class_id');
                 const savedTemplate = localStorage.getItem('schedule2_template');
                 const savedGroupClass = localStorage.getItem('schedule2_group_class');
-                
+
                 if (savedClass) {
                     document.getElementById('filterClass').value = savedClass;
                 }
@@ -4226,7 +4433,7 @@ function getTeacherFullName($teacher) {
                         loadGroupsForPanel(savedGroupClass);
                     }
                 }
-                
+
                 if (savedClass && savedTemplate) {
                     loadSchedule();
                 }
@@ -4235,4 +4442,5 @@ function getTeacherFullName($teacher) {
         })();
     </script>
 </body>
+
 </html>
