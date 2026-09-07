@@ -13,7 +13,6 @@ if (!isset($_SESSION['user_id'])) {
 $db = Database::getInstance();
 $message = '';
 $error = '';
-$action = $_GET['action'] ?? 'list';
 
 // ============================================
 // Обработка действий
@@ -59,7 +58,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $error = 'Введите название исходного и нового шаблона';
         } else {
             try {
-                // Проверяем, существует ли исходный шаблон
                 $source_lessons = $db->fetchAll(
                     "SELECT * FROM lesson_templates WHERE name = :name",
                     ['name' => $source_name]
@@ -68,12 +66,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 if (empty($source_lessons)) {
                     $error = 'Исходный шаблон не найден';
                 } else {
-                    // Проверяем, существует ли новый шаблон
                     $exists = $db->fetchOne("SELECT id FROM lesson_templates WHERE name = :name", ['name' => $new_name]);
                     if ($exists) {
                         $error = 'Шаблон с названием "' . $new_name . '" уже существует';
                     } else {
-                        // Копируем все уроки
                         foreach ($source_lessons as $lesson) {
                             $db->insert('lesson_templates', [
                                 'name' => $new_name,
@@ -86,6 +82,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                             ]);
                         }
                         $message = 'Шаблон "' . $source_name . '" скопирован в "' . $new_name . '"';
+                    }
+                }
+            } catch (PDOException $e) {
+                $error = 'Ошибка: ' . $e->getMessage();
+            }
+        }
+    }
+    
+    // Переименование шаблона
+    elseif ($_POST['action'] === 'rename_template') {
+        $old_name = trim($_POST['old_name'] ?? '');
+        $new_name = trim($_POST['new_name'] ?? '');
+        
+        if (empty($old_name) || empty($new_name)) {
+            $error = 'Введите название шаблона';
+        } elseif ($old_name === $new_name) {
+            $error = 'Новое название совпадает со старым';
+        } else {
+            try {
+                $exists = $db->fetchOne("SELECT id FROM lesson_templates WHERE name = :name LIMIT 1", ['name' => $old_name]);
+                if (!$exists) {
+                    $error = 'Исходный шаблон не найден';
+                } else {
+                    $duplicate = $db->fetchOne("SELECT id FROM lesson_templates WHERE name = :name LIMIT 1", ['name' => $new_name]);
+                    if ($duplicate) {
+                        $error = 'Шаблон с названием "' . $new_name . '" уже существует';
+                    } else {
+                        $db->update('lesson_templates', ['name' => $new_name], 'name = :old_name', ['old_name' => $old_name]);
+                        $message = 'Шаблон "' . $old_name . '" переименован в "' . $new_name . '"';
+                        
+                        header('Location: lesson_templates.php?template=' . urlencode($new_name));
+                        exit;
                     }
                 }
             } catch (PDOException $e) {
@@ -184,10 +212,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
     }
     
-    // Удаление шаблона
+    // Удаление шаблона (ИСПРАВЛЕНО)
     elseif ($_POST['action'] === 'delete_template' && isset($_POST['template_name'])) {
         $template_name = trim($_POST['template_name']);
         try {
+            // Проверяем, используется ли шаблон в расписании
             $used = $db->fetchOne(
                 "SELECT COUNT(*) AS count FROM schedule WHERE template_id IN (SELECT id FROM lesson_templates WHERE name = :name)",
                 ['name' => $template_name]
@@ -196,8 +225,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             if ($used['count'] > 0) {
                 $error = 'Невозможно удалить шаблон, он используется в расписании';
             } else {
+                // Удаляем все уроки шаблона
                 $db->delete('lesson_templates', 'name = :name', ['name' => $template_name]);
                 $message = 'Шаблон "' . $template_name . '" удалён';
+                
+                // Перенаправляем на страницу без выбранного шаблона
+                header('Location: lesson_templates.php');
+                exit;
             }
         } catch (PDOException $e) {
             $error = 'Ошибка: ' . $e->getMessage();
@@ -206,6 +240,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     
     // Импорт CSV
     elseif ($_POST['action'] === 'import' && isset($_FILES['csv_file']) && $_FILES['csv_file']['error'] === UPLOAD_ERR_OK) {
+        // ... код импорта без изменений ...
         $file = $_FILES['csv_file'];
         $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
         
@@ -375,76 +410,70 @@ $daysOfWeek = [
 ];
 
 // ============================================
-// Создание стандартного шаблона при установке
+// Создание стандартного шаблона ТОЛЬКО при первом запуске
+// Проверяем, есть ли вообще какие-либо шаблоны
 // ============================================
-if (!isset($_GET['noinit'])) {
-    $standardExists = $db->fetchOne("SELECT id FROM lesson_templates WHERE name = 'Стандартный' LIMIT 1");
-    if (!$standardExists) {
-        // Создаём стандартный шаблон с 9 уроками и обедом
-        $standardLessons = [
-            // Понедельник
-            ['day' => 1, 'order' => 1, 'number' => '1', 'start' => '09:00:00', 'end' => '09:45:00', 'desc' => null],
-            ['day' => 1, 'order' => 2, 'number' => '2', 'start' => '09:55:00', 'end' => '10:40:00', 'desc' => null],
-            ['day' => 1, 'order' => 3, 'number' => '3', 'start' => '10:50:00', 'end' => '11:35:00', 'desc' => null],
-            ['day' => 1, 'order' => 4, 'number' => '4', 'start' => '11:45:00', 'end' => '12:30:00', 'desc' => null],
-            ['day' => 1, 'order' => 5, 'number' => 'Обед', 'start' => '12:30:00', 'end' => '13:30:00', 'desc' => 'Большая перемена'],
-            ['day' => 1, 'order' => 6, 'number' => '5', 'start' => '13:30:00', 'end' => '14:15:00', 'desc' => null],
-            ['day' => 1, 'order' => 7, 'number' => '6', 'start' => '14:25:00', 'end' => '15:10:00', 'desc' => null],
-            ['day' => 1, 'order' => 8, 'number' => '7', 'start' => '15:20:00', 'end' => '16:05:00', 'desc' => null],
-            ['day' => 1, 'order' => 9, 'number' => '8', 'start' => '16:15:00', 'end' => '17:00:00', 'desc' => null],
-            // Вторник
-            ['day' => 2, 'order' => 1, 'number' => '1', 'start' => '09:00:00', 'end' => '09:45:00', 'desc' => null],
-            ['day' => 2, 'order' => 2, 'number' => '2', 'start' => '09:55:00', 'end' => '10:40:00', 'desc' => null],
-            ['day' => 2, 'order' => 3, 'number' => '3', 'start' => '10:50:00', 'end' => '11:35:00', 'desc' => null],
-            ['day' => 2, 'order' => 4, 'number' => '4', 'start' => '11:45:00', 'end' => '12:30:00', 'desc' => null],
-            ['day' => 2, 'order' => 5, 'number' => 'Обед', 'start' => '12:30:00', 'end' => '13:30:00', 'desc' => 'Большая перемена'],
-            ['day' => 2, 'order' => 6, 'number' => '5', 'start' => '13:30:00', 'end' => '14:15:00', 'desc' => null],
-            ['day' => 2, 'order' => 7, 'number' => '6', 'start' => '14:25:00', 'end' => '15:10:00', 'desc' => null],
-            ['day' => 2, 'order' => 8, 'number' => '7', 'start' => '15:20:00', 'end' => '16:05:00', 'desc' => null],
-            ['day' => 2, 'order' => 9, 'number' => '8', 'start' => '16:15:00', 'end' => '17:00:00', 'desc' => null],
-            // Среда
-            ['day' => 3, 'order' => 1, 'number' => '1', 'start' => '09:00:00', 'end' => '09:45:00', 'desc' => null],
-            ['day' => 3, 'order' => 2, 'number' => '2', 'start' => '09:55:00', 'end' => '10:40:00', 'desc' => null],
-            ['day' => 3, 'order' => 3, 'number' => '3', 'start' => '10:50:00', 'end' => '11:35:00', 'desc' => null],
-            ['day' => 3, 'order' => 4, 'number' => '4', 'start' => '11:45:00', 'end' => '12:30:00', 'desc' => null],
-            ['day' => 3, 'order' => 5, 'number' => 'Обед', 'start' => '12:30:00', 'end' => '13:30:00', 'desc' => 'Большая перемена'],
-            ['day' => 3, 'order' => 6, 'number' => '5', 'start' => '13:30:00', 'end' => '14:15:00', 'desc' => null],
-            ['day' => 3, 'order' => 7, 'number' => '6', 'start' => '14:25:00', 'end' => '15:10:00', 'desc' => null],
-            ['day' => 3, 'order' => 8, 'number' => '7', 'start' => '15:20:00', 'end' => '16:05:00', 'desc' => null],
-            ['day' => 3, 'order' => 9, 'number' => '8', 'start' => '16:15:00', 'end' => '17:00:00', 'desc' => null],
-            // Четверг
-            ['day' => 4, 'order' => 1, 'number' => '1', 'start' => '09:00:00', 'end' => '09:45:00', 'desc' => null],
-            ['day' => 4, 'order' => 2, 'number' => '2', 'start' => '09:55:00', 'end' => '10:40:00', 'desc' => null],
-            ['day' => 4, 'order' => 3, 'number' => '3', 'start' => '10:50:00', 'end' => '11:35:00', 'desc' => null],
-            ['day' => 4, 'order' => 4, 'number' => '4', 'start' => '11:45:00', 'end' => '12:30:00', 'desc' => null],
-            ['day' => 4, 'order' => 5, 'number' => 'Обед', 'start' => '12:30:00', 'end' => '13:30:00', 'desc' => 'Большая перемена'],
-            ['day' => 4, 'order' => 6, 'number' => '5', 'start' => '13:30:00', 'end' => '14:15:00', 'desc' => null],
-            ['day' => 4, 'order' => 7, 'number' => '6', 'start' => '14:25:00', 'end' => '15:10:00', 'desc' => null],
-            ['day' => 4, 'order' => 8, 'number' => '7', 'start' => '15:20:00', 'end' => '16:05:00', 'desc' => null],
-            ['day' => 4, 'order' => 9, 'number' => '8', 'start' => '16:15:00', 'end' => '17:00:00', 'desc' => null],
-            // Пятница
-            ['day' => 5, 'order' => 1, 'number' => '1', 'start' => '09:00:00', 'end' => '09:45:00', 'desc' => null],
-            ['day' => 5, 'order' => 2, 'number' => '2', 'start' => '09:55:00', 'end' => '10:40:00', 'desc' => null],
-            ['day' => 5, 'order' => 3, 'number' => '3', 'start' => '10:50:00', 'end' => '11:35:00', 'desc' => null],
-            ['day' => 5, 'order' => 4, 'number' => '4', 'start' => '11:45:00', 'end' => '12:30:00', 'desc' => null],
-            ['day' => 5, 'order' => 5, 'number' => 'Обед', 'start' => '12:30:00', 'end' => '13:30:00', 'desc' => 'Большая перемена'],
-            ['day' => 5, 'order' => 6, 'number' => '5', 'start' => '13:30:00', 'end' => '14:15:00', 'desc' => null],
-            ['day' => 5, 'order' => 7, 'number' => '6', 'start' => '14:25:00', 'end' => '15:10:00', 'desc' => null],
-            ['day' => 5, 'order' => 8, 'number' => '7', 'start' => '15:20:00', 'end' => '16:05:00', 'desc' => null],
-            ['day' => 5, 'order' => 9, 'number' => '8', 'start' => '16:15:00', 'end' => '17:00:00', 'desc' => null],
-        ];
-        
-        foreach ($standardLessons as $lesson) {
-            $db->insert('lesson_templates', [
-                'name' => 'Стандартный',
-                'day_of_week' => $lesson['day'],
-                'lesson_number' => $lesson['number'],
-                'lesson_order' => $lesson['order'],
-                'start_time' => $lesson['start'],
-                'end_time' => $lesson['end'],
-                'description' => $lesson['desc']
-            ]);
-        }
+$anyTemplate = $db->fetchOne("SELECT id FROM lesson_templates LIMIT 1");
+if (!$anyTemplate) {
+    // Создаём стандартный шаблон только если нет ни одного шаблона
+    $standardLessons = [
+        ['day' => 1, 'order' => 1, 'number' => '1', 'start' => '09:00:00', 'end' => '09:45:00', 'desc' => null],
+        ['day' => 1, 'order' => 2, 'number' => '2', 'start' => '09:55:00', 'end' => '10:40:00', 'desc' => null],
+        ['day' => 1, 'order' => 3, 'number' => '3', 'start' => '10:50:00', 'end' => '11:35:00', 'desc' => null],
+        ['day' => 1, 'order' => 4, 'number' => '4', 'start' => '11:45:00', 'end' => '12:30:00', 'desc' => null],
+        ['day' => 1, 'order' => 5, 'number' => 'Обед', 'start' => '12:30:00', 'end' => '13:30:00', 'desc' => 'Большая перемена'],
+        ['day' => 1, 'order' => 6, 'number' => '5', 'start' => '13:30:00', 'end' => '14:15:00', 'desc' => null],
+        ['day' => 1, 'order' => 7, 'number' => '6', 'start' => '14:25:00', 'end' => '15:10:00', 'desc' => null],
+        ['day' => 1, 'order' => 8, 'number' => '7', 'start' => '15:20:00', 'end' => '16:05:00', 'desc' => null],
+        ['day' => 1, 'order' => 9, 'number' => '8', 'start' => '16:15:00', 'end' => '17:00:00', 'desc' => null],
+        ['day' => 2, 'order' => 1, 'number' => '1', 'start' => '09:00:00', 'end' => '09:45:00', 'desc' => null],
+        ['day' => 2, 'order' => 2, 'number' => '2', 'start' => '09:55:00', 'end' => '10:40:00', 'desc' => null],
+        ['day' => 2, 'order' => 3, 'number' => '3', 'start' => '10:50:00', 'end' => '11:35:00', 'desc' => null],
+        ['day' => 2, 'order' => 4, 'number' => '4', 'start' => '11:45:00', 'end' => '12:30:00', 'desc' => null],
+        ['day' => 2, 'order' => 5, 'number' => 'Обед', 'start' => '12:30:00', 'end' => '13:30:00', 'desc' => 'Большая перемена'],
+        ['day' => 2, 'order' => 6, 'number' => '5', 'start' => '13:30:00', 'end' => '14:15:00', 'desc' => null],
+        ['day' => 2, 'order' => 7, 'number' => '6', 'start' => '14:25:00', 'end' => '15:10:00', 'desc' => null],
+        ['day' => 2, 'order' => 8, 'number' => '7', 'start' => '15:20:00', 'end' => '16:05:00', 'desc' => null],
+        ['day' => 2, 'order' => 9, 'number' => '8', 'start' => '16:15:00', 'end' => '17:00:00', 'desc' => null],
+        ['day' => 3, 'order' => 1, 'number' => '1', 'start' => '09:00:00', 'end' => '09:45:00', 'desc' => null],
+        ['day' => 3, 'order' => 2, 'number' => '2', 'start' => '09:55:00', 'end' => '10:40:00', 'desc' => null],
+        ['day' => 3, 'order' => 3, 'number' => '3', 'start' => '10:50:00', 'end' => '11:35:00', 'desc' => null],
+        ['day' => 3, 'order' => 4, 'number' => '4', 'start' => '11:45:00', 'end' => '12:30:00', 'desc' => null],
+        ['day' => 3, 'order' => 5, 'number' => 'Обед', 'start' => '12:30:00', 'end' => '13:30:00', 'desc' => 'Большая перемена'],
+        ['day' => 3, 'order' => 6, 'number' => '5', 'start' => '13:30:00', 'end' => '14:15:00', 'desc' => null],
+        ['day' => 3, 'order' => 7, 'number' => '6', 'start' => '14:25:00', 'end' => '15:10:00', 'desc' => null],
+        ['day' => 3, 'order' => 8, 'number' => '7', 'start' => '15:20:00', 'end' => '16:05:00', 'desc' => null],
+        ['day' => 3, 'order' => 9, 'number' => '8', 'start' => '16:15:00', 'end' => '17:00:00', 'desc' => null],
+        ['day' => 4, 'order' => 1, 'number' => '1', 'start' => '09:00:00', 'end' => '09:45:00', 'desc' => null],
+        ['day' => 4, 'order' => 2, 'number' => '2', 'start' => '09:55:00', 'end' => '10:40:00', 'desc' => null],
+        ['day' => 4, 'order' => 3, 'number' => '3', 'start' => '10:50:00', 'end' => '11:35:00', 'desc' => null],
+        ['day' => 4, 'order' => 4, 'number' => '4', 'start' => '11:45:00', 'end' => '12:30:00', 'desc' => null],
+        ['day' => 4, 'order' => 5, 'number' => 'Обед', 'start' => '12:30:00', 'end' => '13:30:00', 'desc' => 'Большая перемена'],
+        ['day' => 4, 'order' => 6, 'number' => '5', 'start' => '13:30:00', 'end' => '14:15:00', 'desc' => null],
+        ['day' => 4, 'order' => 7, 'number' => '6', 'start' => '14:25:00', 'end' => '15:10:00', 'desc' => null],
+        ['day' => 4, 'order' => 8, 'number' => '7', 'start' => '15:20:00', 'end' => '16:05:00', 'desc' => null],
+        ['day' => 4, 'order' => 9, 'number' => '8', 'start' => '16:15:00', 'end' => '17:00:00', 'desc' => null],
+        ['day' => 5, 'order' => 1, 'number' => '1', 'start' => '09:00:00', 'end' => '09:45:00', 'desc' => null],
+        ['day' => 5, 'order' => 2, 'number' => '2', 'start' => '09:55:00', 'end' => '10:40:00', 'desc' => null],
+        ['day' => 5, 'order' => 3, 'number' => '3', 'start' => '10:50:00', 'end' => '11:35:00', 'desc' => null],
+        ['day' => 5, 'order' => 4, 'number' => '4', 'start' => '11:45:00', 'end' => '12:30:00', 'desc' => null],
+        ['day' => 5, 'order' => 5, 'number' => 'Обед', 'start' => '12:30:00', 'end' => '13:30:00', 'desc' => 'Большая перемена'],
+        ['day' => 5, 'order' => 6, 'number' => '5', 'start' => '13:30:00', 'end' => '14:15:00', 'desc' => null],
+        ['day' => 5, 'order' => 7, 'number' => '6', 'start' => '14:25:00', 'end' => '15:10:00', 'desc' => null],
+        ['day' => 5, 'order' => 8, 'number' => '7', 'start' => '15:20:00', 'end' => '16:05:00', 'desc' => null],
+        ['day' => 5, 'order' => 9, 'number' => '8', 'start' => '16:15:00', 'end' => '17:00:00', 'desc' => null],
+    ];
+    
+    foreach ($standardLessons as $lesson) {
+        $db->insert('lesson_templates', [
+            'name' => 'Стандартный',
+            'day_of_week' => $lesson['day'],
+            'lesson_number' => $lesson['number'],
+            'lesson_order' => $lesson['order'],
+            'start_time' => $lesson['start'],
+            'end_time' => $lesson['end'],
+            'description' => $lesson['desc']
+        ]);
     }
 }
 
@@ -525,6 +554,17 @@ function detectCsvDelimiter($line) {
         .template-card .template-actions {
             position: absolute;
             top: 8px;
+            right: 8px;
+            display: flex;
+            gap: 4px;
+        }
+        .template-card .template-actions .btn {
+            font-size: 0.7rem;
+            padding: 2px 6px;
+        }
+        .template-card .template-delete-btn {
+            position: absolute;
+            bottom: 8px;
             right: 8px;
         }
         
@@ -611,6 +651,29 @@ function detectCsvDelimiter($line) {
             background-color: #fff3cd !important;
         }
         
+        /* Toast */
+        .toast-container {
+            position: fixed;
+            top: 70px;
+            right: 20px;
+            z-index: 9999;
+            max-width: 350px;
+        }
+        .toast-container .toast {
+            box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+            border: none;
+            border-radius: 12px;
+        }
+        .toast-container .toast .toast-header {
+            border-bottom: none;
+            padding: 10px 14px;
+        }
+        .toast-container .toast .toast-body {
+            padding: 10px 14px;
+            padding-top: 0;
+            font-size: 0.95rem;
+        }
+        
         @media (max-width: 768px) {
             .sidebar { transform: translateX(-100%); }
             .sidebar.show { transform: translateX(0); }
@@ -629,6 +692,10 @@ function detectCsvDelimiter($line) {
             }
             .template-card .template-name {
                 font-size: 0.9rem;
+            }
+            .template-card .template-actions {
+                position: static;
+                margin-top: 8px;
             }
         }
         
@@ -675,30 +742,30 @@ function detectCsvDelimiter($line) {
         </div>
     </nav>
 
+    <!-- Toast Container -->
+    <div class="toast-container" id="toastContainer"></div>
+
     <!-- Overlay -->
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
 
     <!-- Sidebar -->
     <div class="sidebar" id="sidebar">
         <nav class="nav flex-column">
-            <a href="dashboard.html" class="nav-link active"><i class="bi bi-house"></i> Главная</a>
+            <a href="dashboard.html" class="nav-link"><i class="bi bi-house"></i> Главная</a>
             <a href="teachers.php" class="nav-link"><i class="bi bi-person-badge"></i> Учителя</a>
             <a href="students.php" class="nav-link"><i class="bi bi-person-rolodex"></i> Ученики</a>
             <a href="classes.php" class="nav-link"><i class="bi bi-building"></i> Классы</a>
             <a href="subgroups.php" class="nav-link"><i class="bi bi-layers"></i> Подгруппы</a>
             <a href="schedule.php" class="nav-link"><i class="bi bi-table"></i> Расписание</a>
-            <a href="groups.php" class="nav-link"><i class="bi bi-table"></i> Группы</a>
+            <a href="schedule2.php" class="nav-link"><i class="bi bi-table"></i> Расписание 2</a>
             <a href="rooms.php" class="nav-link"><i class="bi bi-door-closed"></i> Кабинеты</a>
             <a href="subjects.php" class="nav-link"><i class="bi bi-book"></i> Предметы</a>
-            <a href="lesson_templates.php" class="nav-link"><i class="bi bi-book"></i> Уроки</a>
+            <a href="lesson_templates.php" class="nav-link active"><i class="bi bi-clock"></i> Шаблоны уроков</a>
             <hr class="mx-3">
-            <a href="view_schedule.php" class="nav-link"><i class="bi bi-eye"></i> Просмотр расписания</a>
-            <!--<a href="reports.php" class="nav-link">
-                <i class="bi bi-file-earmark-text"></i> Отчёты
-            </a>-->
-            <a href="backup.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Резервные копии</a>
+            <a href="personal_schedule.php" class="nav-link"><i class="bi bi-person-video"></i> Моё расписание</a>
+            <a href="backup.php" class="nav-link"><i class="bi bi-archive"></i> Резервное копирование</a>
+            <a href="reports.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Отчёты</a>
         </nav>
-
     </div>
 
     <!-- Main Content -->
@@ -722,21 +789,6 @@ function detectCsvDelimiter($line) {
                     </button>
                 </div>
             </div>
-
-            <!-- Messages -->
-            <?php if ($message): ?>
-                <div class="alert alert-success alert-dismissible fade show" role="alert">
-                    <i class="bi bi-check-circle"></i> <?= htmlspecialchars($message) ?>
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
-            <?php endif; ?>
-            
-            <?php if ($error): ?>
-                <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                    <i class="bi bi-exclamation-triangle"></i> <?= htmlspecialchars($error) ?>
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
-            <?php endif; ?>
 
             <!-- Template Selector -->
             <div class="filter-section">
@@ -770,14 +822,43 @@ function detectCsvDelimiter($line) {
                                                     title="Копировать шаблон">
                                                 <i class="bi bi-copy"></i>
                                             </button>
+                                            <button class="btn btn-outline-primary btn-sm" 
+                                                    data-bs-toggle="modal" 
+                                                    data-bs-target="#renameTemplateModal"
+                                                    data-name="<?= htmlspecialchars($template['name']) ?>"
+                                                    title="Переименовать шаблон">
+                                                <i class="bi bi-pencil"></i>
+                                            </button>
                                             <?php if ($isActive): ?>
-                                                <form method="POST" class="d-inline" onsubmit="return confirm('Удалить шаблон «<?= htmlspecialchars($template['name']) ?>»?')">
+                                                <form method="POST" class="d-inline" id="deleteTemplateForm_<?= md5($template['name']) ?>" 
+                                                      onsubmit="return confirm('Удалить шаблон «<?= htmlspecialchars($template['name']) ?>»?')">
                                                     <input type="hidden" name="action" value="delete_template">
                                                     <input type="hidden" name="template_name" value="<?= htmlspecialchars($template['name']) ?>">
                                                     <button type="submit" class="btn btn-outline-danger btn-sm" title="Удалить шаблон">
                                                         <i class="bi bi-trash"></i>
                                                     </button>
                                                 </form>
+                                            <?php else: ?>
+                                                <button class="btn btn-outline-danger btn-sm" 
+                                                        onclick="if(confirm('Удалить шаблон «<?= htmlspecialchars($template['name']) ?>»?')) { 
+                                                            var form = document.createElement('form');
+                                                            form.method = 'POST';
+                                                            var actionInput = document.createElement('input');
+                                                            actionInput.type = 'hidden';
+                                                            actionInput.name = 'action';
+                                                            actionInput.value = 'delete_template';
+                                                            form.appendChild(actionInput);
+                                                            var nameInput = document.createElement('input');
+                                                            nameInput.type = 'hidden';
+                                                            nameInput.name = 'template_name';
+                                                            nameInput.value = '<?= htmlspecialchars($template['name']) ?>';
+                                                            form.appendChild(nameInput);
+                                                            document.body.appendChild(form);
+                                                            form.submit();
+                                                        }"
+                                                        title="Удалить шаблон">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
                                             <?php endif; ?>
                                         </div>
                                     </div>
@@ -897,7 +978,7 @@ function detectCsvDelimiter($line) {
     <div class="modal fade" id="createTemplateModal" tabindex="-1">
         <div class="modal-dialog">
             <div class="modal-content">
-                <form method="POST">
+                <form method="POST" id="createTemplateForm">
                     <div class="modal-header">
                         <h5 class="modal-title"><i class="bi bi-plus-circle text-primary"></i> Создать шаблон</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -918,7 +999,7 @@ function detectCsvDelimiter($line) {
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
-                        <button type="submit" class="btn btn-primary">Создать</button>
+                        <button type="submit" class="btn btn-primary" id="createTemplateBtn">Создать</button>
                     </div>
                 </form>
             </div>
@@ -931,7 +1012,7 @@ function detectCsvDelimiter($line) {
     <div class="modal fade" id="copyTemplateModal" tabindex="-1">
         <div class="modal-dialog">
             <div class="modal-content">
-                <form method="POST">
+                <form method="POST" id="copyTemplateForm">
                     <div class="modal-header">
                         <h5 class="modal-title"><i class="bi bi-copy text-info"></i> Копировать шаблон</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -953,7 +1034,42 @@ function detectCsvDelimiter($line) {
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
-                        <button type="submit" class="btn btn-info">Создать копию</button>
+                        <button type="submit" class="btn btn-info" id="copyTemplateBtn">Создать копию</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- Modal: Переименовать шаблон -->
+    <!-- ============================================ -->
+    <div class="modal fade" id="renameTemplateModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form method="POST" id="renameTemplateForm">
+                    <div class="modal-header">
+                        <h5 class="modal-title"><i class="bi bi-pencil text-primary"></i> Переименовать шаблон</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" name="action" value="rename_template">
+                        <input type="hidden" name="old_name" id="renameOldName">
+                        
+                        <div class="mb-3">
+                            <label class="form-label">Текущее название</label>
+                            <input type="text" class="form-control" id="renameCurrentName" disabled>
+                        </div>
+                        <div class="mb-3">
+                            <label for="renameNewName" class="form-label">Новое название <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="renameNewName" name="new_name" 
+                                   placeholder="Введите новое название шаблона" required>
+                            <small class="text-muted">Название должно быть уникальным</small>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                        <button type="submit" class="btn btn-primary" id="renameTemplateBtn">Переименовать</button>
                     </div>
                 </form>
             </div>
@@ -966,7 +1082,7 @@ function detectCsvDelimiter($line) {
     <div class="modal fade" id="addLessonModal" tabindex="-1">
         <div class="modal-dialog">
             <div class="modal-content">
-                <form method="POST">
+                <form method="POST" id="addLessonForm">
                     <div class="modal-header">
                         <h5 class="modal-title"><i class="bi bi-plus-circle text-success"></i> Добавить урок</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -1021,7 +1137,7 @@ function detectCsvDelimiter($line) {
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
-                        <button type="submit" class="btn btn-success">Добавить</button>
+                        <button type="submit" class="btn btn-success" id="addLessonBtn">Добавить</button>
                     </div>
                 </form>
             </div>
@@ -1034,7 +1150,7 @@ function detectCsvDelimiter($line) {
     <div class="modal fade" id="editLessonModal" tabindex="-1">
         <div class="modal-dialog">
             <div class="modal-content">
-                <form method="POST">
+                <form method="POST" id="editLessonForm">
                     <div class="modal-header">
                         <h5 class="modal-title"><i class="bi bi-pencil text-warning"></i> Редактировать урок</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -1080,7 +1196,7 @@ function detectCsvDelimiter($line) {
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
-                        <button type="submit" class="btn btn-warning">Сохранить</button>
+                        <button type="submit" class="btn btn-warning" id="editLessonBtn">Сохранить</button>
                     </div>
                 </form>
             </div>
@@ -1093,7 +1209,7 @@ function detectCsvDelimiter($line) {
     <div class="modal fade" id="importModal" tabindex="-1">
         <div class="modal-dialog modal-lg">
             <div class="modal-content">
-                <form method="POST" enctype="multipart/form-data">
+                <form method="POST" enctype="multipart/form-data" id="importForm">
                     <div class="modal-header">
                         <h5 class="modal-title"><i class="bi bi-upload text-success"></i> Импорт шаблонов из CSV</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -1150,9 +1266,7 @@ function detectCsvDelimiter($line) {
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
-                        <button type="submit" class="btn btn-success" id="importBtn" disabled>
-                            <i class="bi bi-upload"></i> Импортировать
-                        </button>
+                        <button type="submit" class="btn btn-success" id="importBtn" disabled>Импортировать</button>
                     </div>
                 </form>
             </div>
@@ -1200,6 +1314,101 @@ function detectCsvDelimiter($line) {
                 }
             });
 
+            // ============ Toast System ============
+            function showToast(message, type) {
+                const container = document.getElementById('toastContainer');
+                const toastId = 'toast_' + Date.now();
+                
+                const colors = {
+                    success: 'bg-success text-white',
+                    danger: 'bg-danger text-white',
+                    warning: 'bg-warning text-dark',
+                    info: 'bg-info text-dark'
+                };
+                
+                const icons = {
+                    success: 'bi-check-circle',
+                    danger: 'bi-exclamation-triangle',
+                    warning: 'bi-exclamation-circle',
+                    info: 'bi-info-circle'
+                };
+                
+                const toastHtml = `
+                    <div id="${toastId}" class="toast ${colors[type] || 'bg-info'}" role="alert" aria-live="polite" aria-atomic="true" data-bs-delay="5000">
+                        <div class="toast-header ${colors[type] || 'bg-info'}">
+                            <i class="bi ${icons[type] || 'bi-info-circle'} me-2"></i>
+                            <strong class="me-auto">${type === 'success' ? 'Успех' : type === 'danger' ? 'Ошибка' : 'Информация'}</strong>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="toast"></button>
+                        </div>
+                        <div class="toast-body">
+                            ${message}
+                        </div>
+                    </div>
+                `;
+                
+                container.insertAdjacentHTML('beforeend', toastHtml);
+                
+                const toastElement = document.getElementById(toastId);
+                const toast = new bootstrap.Toast(toastElement, {
+                    animation: true,
+                    autohide: true,
+                    delay: 5000
+                });
+                toast.show();
+                
+                toastElement.addEventListener('hidden.bs.toast', function() {
+                    this.remove();
+                });
+            }
+
+            // ============ Copy Modal ============
+            const copyModal = document.getElementById('copyTemplateModal');
+            if (copyModal) {
+                copyModal.addEventListener('show.bs.modal', function(event) {
+                    const button = event.relatedTarget;
+                    const name = button.getAttribute('data-name');
+                    document.getElementById('copySourceName').value = name;
+                    document.getElementById('copySourceDisplay').value = name;
+                    document.getElementById('copyNewName').value = name + ' (копия)';
+                });
+                
+                document.getElementById('copyTemplateForm').addEventListener('submit', function(e) {
+                    const newName = document.getElementById('copyNewName').value.trim();
+                    if (!newName) {
+                        e.preventDefault();
+                        showToast('Введите название для копии', 'warning');
+                    }
+                });
+            }
+
+            // ============ Rename Modal ============
+            const renameModal = document.getElementById('renameTemplateModal');
+            if (renameModal) {
+                renameModal.addEventListener('show.bs.modal', function(event) {
+                    const button = event.relatedTarget;
+                    const name = button.getAttribute('data-name');
+                    document.getElementById('renameOldName').value = name;
+                    document.getElementById('renameCurrentName').value = name;
+                    document.getElementById('renameNewName').value = name;
+                });
+                
+                document.getElementById('renameTemplateForm').addEventListener('submit', function(e) {
+                    const newName = document.getElementById('renameNewName').value.trim();
+                    const oldName = document.getElementById('renameOldName').value;
+                    
+                    if (!newName) {
+                        e.preventDefault();
+                        showToast('Введите новое название', 'warning');
+                        return;
+                    }
+                    
+                    if (newName === oldName) {
+                        e.preventDefault();
+                        showToast('Новое название совпадает со старым', 'warning');
+                    }
+                });
+            }
+
             // ============ Edit Modal ============
             const editModal = document.getElementById('editLessonModal');
             if (editModal) {
@@ -1213,18 +1422,6 @@ function detectCsvDelimiter($line) {
                     document.getElementById('startTimeEdit').value = button.getAttribute('data-start');
                     document.getElementById('endTimeEdit').value = button.getAttribute('data-end');
                     document.getElementById('descriptionEdit').value = button.getAttribute('data-description') || '';
-                });
-            }
-
-            // ============ Copy Modal ============
-            const copyModal = document.getElementById('copyTemplateModal');
-            if (copyModal) {
-                copyModal.addEventListener('show.bs.modal', function(event) {
-                    const button = event.relatedTarget;
-                    const name = button.getAttribute('data-name');
-                    document.getElementById('copySourceName').value = name;
-                    document.getElementById('copySourceDisplay').value = name;
-                    document.getElementById('copyNewName').value = name + ' (копия)';
                 });
             }
 
@@ -1261,7 +1458,7 @@ function detectCsvDelimiter($line) {
                             fileInput.files = e.dataTransfer.files;
                             handleFileSelect(file);
                         } else {
-                            alert('Пожалуйста, загрузите файл в формате CSV');
+                            showToast('Пожалуйста, загрузите файл в формате CSV', 'warning');
                         }
                     }
                 });
@@ -1289,15 +1486,54 @@ function detectCsvDelimiter($line) {
                 });
             }
 
-            // ============ Auto-dismiss alerts ============
-            setTimeout(function() {
-                document.querySelectorAll('.alert-dismissible').forEach(function(alert) {
-                    const closeBtn = alert.querySelector('.btn-close');
-                    if (closeBtn) {
-                        closeBtn.click();
-                    }
+            // ============ Create Template ============
+            document.getElementById('createTemplateForm').addEventListener('submit', function(e) {
+                const name = document.getElementById('templateName').value.trim();
+                if (!name) {
+                    e.preventDefault();
+                    showToast('Введите название шаблона', 'warning');
+                }
+            });
+
+            // ============ Add Lesson ============
+            document.getElementById('addLessonForm').addEventListener('submit', function(e) {
+                const day = document.getElementById('dayAdd').value;
+                const order = document.getElementById('lessonOrderAdd').value;
+                const number = document.getElementById('lessonNumberAdd').value.trim();
+                const start = document.getElementById('startTimeAdd').value;
+                const end = document.getElementById('endTimeAdd').value;
+                
+                if (!day || !order || !number || !start || !end) {
+                    e.preventDefault();
+                    showToast('Заполните все обязательные поля', 'warning');
+                }
+            });
+
+            // ============ Edit Lesson ============
+            document.getElementById('editLessonForm').addEventListener('submit', function(e) {
+                const order = document.getElementById('lessonOrderEdit').value;
+                const number = document.getElementById('lessonNumberEdit').value.trim();
+                const start = document.getElementById('startTimeEdit').value;
+                const end = document.getElementById('endTimeEdit').value;
+                
+                if (!order || !number || !start || !end) {
+                    e.preventDefault();
+                    showToast('Заполните все обязательные поля', 'warning');
+                }
+            });
+
+            // ============ Показываем Toast для сообщений из PHP ============
+            <?php if ($message): ?>
+                document.addEventListener('DOMContentLoaded', function() {
+                    showToast('<?= addslashes($message) ?>', 'success');
                 });
-            }, 5000);
+            <?php endif; ?>
+            
+            <?php if ($error): ?>
+                document.addEventListener('DOMContentLoaded', function() {
+                    showToast('<?= addslashes($error) ?>', 'danger');
+                });
+            <?php endif; ?>
 
         })();
     </script>

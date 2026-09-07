@@ -30,14 +30,11 @@ $students = $db->fetchAll("
     ORDER BY s.last_name, s.first_name
 ");
 
-$classes = $db->fetchAll("SELECT * FROM classes ORDER BY class_number");
-
 // ============================================
 // Параметры запроса
 // ============================================
 $type = isset($_GET['type']) ? $_GET['type'] : 'teacher';
 $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
-$class_id = isset($_GET['class_id']) ? intval($_GET['class_id']) : 0;
 
 $schedule_data = [];
 $person_name = '';
@@ -51,6 +48,8 @@ $days_of_week = [
     6 => 'Суббота',
     7 => 'Воскресенье'
 ];
+
+$conflicts = [];
 
 if ($id > 0) {
     if ($type === 'teacher') {
@@ -121,7 +120,9 @@ if ($id > 0) {
             
             if (!empty($subgroup_ids)) {
                 $placeholders = implode(',', array_fill(0, count($subgroup_ids), '?'));
-                $schedule_data = $db->fetchAll("
+                
+                // Получаем все занятия в подгруппах класса
+                $all_lessons = $db->fetchAll("
                     SELECT 
                         s.id AS schedule_id,
                         s.additional_info,
@@ -136,6 +137,7 @@ if ($id > 0) {
                         c.class_number,
                         c.name AS class_name,
                         tsg.name AS group_name,
+                        tsg.id AS group_id,
                         t.last_name AS teacher_last_name,
                         t.first_name AS teacher_first_name,
                         t.patronymic AS teacher_patronymic
@@ -150,60 +152,42 @@ if ($id > 0) {
                     WHERE s.subgroup_id IN ($placeholders)
                     ORDER BY lt.day_of_week, lt.start_time, lt.lesson_order
                 ", $subgroup_ids);
-            }
-        }
-    } elseif ($type === 'class' && $class_id > 0) {
-        // Расписание для всего класса
-        $class = $db->fetchOne("
-            SELECT id, class_number, name 
-            FROM classes 
-            WHERE id = :id
-        ", ['id' => $class_id]);
-        
-        if ($class) {
-            $person_name = $class['name'] . ' класс';
-            $person_info['type'] = 'Класс';
-            $person_info['name'] = $person_name;
-            $person_info['class_number'] = $class['class_number'];
-            
-            // Получаем все подгруппы класса
-            $subgroups = $db->fetchAll("
-                SELECT id FROM subgroups WHERE class_id = :class_id
-            ", ['class_id' => $class_id]);
-            
-            $subgroup_ids = array_column($subgroups, 'id');
-            
-            if (!empty($subgroup_ids)) {
-                $placeholders = implode(',', array_fill(0, count($subgroup_ids), '?'));
-                $schedule_data = $db->fetchAll("
-                    SELECT 
-                        s.id AS schedule_id,
-                        s.additional_info,
-                        lt.day_of_week,
-                        lt.lesson_number,
-                        lt.start_time,
-                        lt.end_time,
-                        lt.description AS lesson_description,
-                        sub.name AS subject_name,
-                        r.name AS room_name,
-                        sg.name AS subgroup_name,
-                        c.class_number,
-                        c.name AS class_name,
-                        tsg.name AS group_name,
-                        t.last_name AS teacher_last_name,
-                        t.first_name AS teacher_first_name,
-                        t.patronymic AS teacher_patronymic
-                    FROM schedule s
-                    JOIN lesson_templates lt ON s.template_id = lt.id
-                    JOIN subgroups sg ON s.subgroup_id = sg.id
-                    JOIN classes c ON sg.class_id = c.id
-                    LEFT JOIN subjects sub ON s.subject_id = sub.id
-                    LEFT JOIN rooms r ON s.room_id = r.id
-                    LEFT JOIN student_groups tsg ON s.student_group_id = tsg.id
-                    LEFT JOIN teachers t ON s.teacher_id = t.id
-                    WHERE s.subgroup_id IN ($placeholders)
-                    ORDER BY lt.day_of_week, lt.start_time, lt.lesson_order
-                ", $subgroup_ids);
+                
+                // Получаем группы, в которых состоит ученик
+                $student_groups = $db->fetchAll("
+                    SELECT group_id FROM student_group_members WHERE student_id = :student_id
+                ", ['student_id' => $id]);
+                
+                $student_group_ids = array_column($student_groups, 'group_id');
+                
+                // Фильтруем занятия: оставляем только те, где есть группа ученика
+                $schedule_data = [];
+                foreach ($all_lessons as $lesson) {
+                    if ($lesson['group_id'] && in_array($lesson['group_id'], $student_group_ids)) {
+                        $schedule_data[] = $lesson;
+                    }
+                }
+                
+                // Находим конфликты (занятия в одно время в разных группах)
+                $conflict_map = [];
+                foreach ($schedule_data as $lesson) {
+                    $key = $lesson['day_of_week'] . '_' . $lesson['start_time'] . '-' . $lesson['end_time'];
+                    if (!isset($conflict_map[$key])) {
+                        $conflict_map[$key] = [];
+                    }
+                    $conflict_map[$key][] = $lesson;
+                }
+                
+                foreach ($conflict_map as $key => $lessons) {
+                    if (count($lessons) > 1) {
+                        $parts = explode('_', $key);
+                        $conflicts[] = [
+                            'day_of_week' => $parts[0],
+                            'time' => $parts[1],
+                            'lessons' => $lessons
+                        ];
+                    }
+                }
             }
         }
     }
@@ -220,8 +204,6 @@ if ($type === 'teacher') {
         $day = $row['day_of_week'];
         $time_key = $row['start_time'] . '-' . $row['end_time'];
         $lesson_number = $row['lesson_number'];
-        
-        $group_key = $day . '_' . $time_key . '_' . $lesson_number;
         
         if (!isset($grouped_schedule[$day])) {
             $grouped_schedule[$day] = [];
@@ -257,7 +239,7 @@ if ($type === 'teacher') {
     }
     
 } else {
-    // Для ученика и класса - обычная группировка по дням
+    // Для ученика - обычная группировка по дням
     foreach ($schedule_data as $row) {
         $day = $row['day_of_week'];
         if (!isset($grouped_schedule[$day])) {
@@ -307,6 +289,28 @@ function getTeacherFullNameFromRow($row) {
         $name .= ' ' . $row['teacher_patronymic'];
     }
     return $name ?: '—';
+}
+
+// Проверяем, есть ли конфликт для данного времени и дня
+function hasConflict($day, $time_key) {
+    global $conflicts;
+    foreach ($conflicts as $conflict) {
+        if ($conflict['day_of_week'] == $day && $conflict['time'] == $time_key) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Получаем конфликт для данного времени и дня
+function getConflict($day, $time_key) {
+    global $conflicts;
+    foreach ($conflicts as $conflict) {
+        if ($conflict['day_of_week'] == $day && $conflict['time'] == $time_key) {
+            return $conflict;
+        }
+    }
+    return null;
 }
 ?>
 <!DOCTYPE html>
@@ -360,6 +364,7 @@ function getTeacherFullNameFromRow($row) {
         }
         .schedule-grid table {
             min-width: 700px;
+            width: 100%;
         }
         .schedule-grid th {
             background: #f8f9fa;
@@ -394,9 +399,15 @@ function getTeacherFullNameFromRow($row) {
             margin-bottom: 4px;
             border-left: 3px solid #0d6efd;
             font-size: 0.85rem;
+            cursor: pointer;
+            transition: all 0.2s;
         }
         .schedule-grid .lesson-item:last-child {
             margin-bottom: 0;
+        }
+        .schedule-grid .lesson-item:hover {
+            transform: translateX(2px);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
         }
         .schedule-grid .lesson-item .subject {
             font-weight: 600;
@@ -425,6 +436,31 @@ function getTeacherFullNameFromRow($row) {
             font-size: 0.7rem;
             color: #6f42c1;
         }
+        
+        /* Стили для конфликтов */
+        .schedule-grid .lesson-item.conflict {
+            border-left-color: #dc3545 !important;
+            background: #f8d7da !important;
+            animation: pulse-red 1.5s infinite;
+        }
+        .schedule-grid .lesson-item.conflict .subject {
+            color: #dc3545 !important;
+        }
+        .schedule-grid .lesson-item.conflict .conflict-badge {
+            font-size: 0.6rem;
+            background: #dc3545;
+            color: #fff;
+            padding: 1px 6px;
+            border-radius: 10px;
+            margin-left: 4px;
+            display: inline-block;
+        }
+        
+        @keyframes pulse-red {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        
         .schedule-grid .empty-day {
             color: #dee2e6;
             font-size: 0.85rem;
@@ -458,6 +494,31 @@ function getTeacherFullNameFromRow($row) {
         
         .search-select {
             border-radius: 20px;
+        }
+        
+        /* Модальное окно конфликта */
+        .conflict-modal .conflict-item {
+            border-left: 4px solid #dc3545;
+            background: #fff5f5;
+            padding: 12px 16px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+        }
+        .conflict-modal .conflict-item .lesson-detail {
+            padding: 4px 8px;
+            margin: 2px 0;
+            background: #fff;
+            border-radius: 4px;
+            border-left: 3px solid #0d6efd;
+            font-size: 0.9rem;
+        }
+        .conflict-modal .conflict-item .lesson-detail.conflict-highlight {
+            border-left-color: #dc3545;
+            background: #fff5f5;
+        }
+        .conflict-modal .conflict-time {
+            font-weight: 600;
+            color: #dc3545;
         }
         
         .multiple-groups {
@@ -539,12 +600,17 @@ function getTeacherFullNameFromRow($row) {
             color: #6c757d;
         }
         
-        .debug-info {
-            background: #fff3cd;
-            padding: 10px;
-            border-radius: 8px;
-            margin-bottom: 10px;
-            font-size: 0.85rem;
+        .lesson-item-with-conflict {
+            cursor: pointer;
+        }
+        
+        .conflict-count-badge {
+            font-size: 0.6rem;
+            background: #dc3545;
+            color: #fff;
+            padding: 1px 6px;
+            border-radius: 10px;
+            margin-left: 4px;
         }
     </style>
 </head>
@@ -590,12 +656,9 @@ function getTeacherFullNameFromRow($row) {
             <a href="lesson_templates.php" class="nav-link"><i class="bi bi-book"></i> Уроки</a>
             <hr class="mx-3">
             <a href="view_schedule.php" class="nav-link"><i class="bi bi-eye"></i> Просмотр расписания</a>
-            <!--<a href="reports.php" class="nav-link">
-                <i class="bi bi-file-earmark-text"></i> Отчёты
-            </a>-->
+            <a href="reports.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Отчёты</a>
             <a href="backup.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Резервные копии</a>
         </nav>
-
     </div>
 
     <!-- Main Content -->
@@ -612,29 +675,17 @@ function getTeacherFullNameFromRow($row) {
             <!-- Filter -->
             <div class="filter-section">
                 <form method="GET" class="row g-3 align-items-end">
-                    <div class="col-12 col-md-3">
+                    <div class="col-12 col-md-4">
                         <label class="form-label small text-muted">Тип</label>
                         <select class="form-select search-select" name="type" id="typeSelect">
                             <option value="teacher" <?= $type === 'teacher' ? 'selected' : '' ?>>Учитель</option>
                             <option value="student" <?= $type === 'student' ? 'selected' : '' ?>>Ученик</option>
-                            <option value="class" <?= $type === 'class' ? 'selected' : '' ?>>Класс</option>
                         </select>
                     </div>
-                    <div class="col-12 col-md-5">
+                    <div class="col-12 col-md-6">
                         <label class="form-label small text-muted">Выберите</label>
                         <select class="form-select search-select" name="id" id="personSelect">
                             <option value="0">-- Выберите --</option>
-                        </select>
-                    </div>
-                    <div class="col-12 col-md-2" id="classFilterContainer" style="display: <?= $type === 'class' ? 'block' : 'none' ?>;">
-                        <label class="form-label small text-muted">Класс</label>
-                        <select class="form-select search-select" name="class_id" id="classSelect">
-                            <option value="0">Все классы</option>
-                            <?php foreach ($classes as $class): ?>
-                                <option value="<?= $class['id'] ?>" <?= $class_id == $class['id'] ? 'selected' : '' ?>>
-                                    <?= $class['class_number'] ?> класс
-                                </option>
-                            <?php endforeach; ?>
                         </select>
                     </div>
                     <div class="col-12 col-md-2">
@@ -657,6 +708,11 @@ function getTeacherFullNameFromRow($row) {
                             <?php endif; ?>
                             <?php if (isset($person_info['class_number'])): ?>
                                 <span class="badge bg-info text-dark ms-2"><?= $person_info['class_number'] ?> класс</span>
+                            <?php endif; ?>
+                            <?php if ($type === 'student' && !empty($conflicts)): ?>
+                                <span class="badge bg-danger ms-2">
+                                    <i class="bi bi-exclamation-triangle"></i> <?= count($conflicts) ?> конфликт<?= count($conflicts) > 1 ? 'ов' : '' ?>
+                                </span>
                             <?php endif; ?>
                         </div>
                         <div>
@@ -711,7 +767,6 @@ function getTeacherFullNameFromRow($row) {
                                             }
                                         }
                                     }
-                                    // Сортируем по времени
                                     uksort($all_times, function($a, $b) {
                                         return strcmp($a, $b);
                                     });
@@ -784,7 +839,7 @@ function getTeacherFullNameFromRow($row) {
                                     
                                 <?php else: ?>
                                     <?php 
-                                    // Для ученика и класса
+                                    // Для ученика - собираем все времена
                                     $all_times = [];
                                     foreach ($grouped_schedule as $day => $lessons) {
                                         foreach ($lessons as $lesson) {
@@ -820,28 +875,31 @@ function getTeacherFullNameFromRow($row) {
                                                     <?php else: ?>
                                                         <?php 
                                                         $found = false;
+                                                        $hasConflict = hasConflict($d, $time_key);
+                                                        $conflict = getConflict($d, $time_key);
+                                                        
                                                         if (isset($grouped_schedule[$d])) {
                                                             foreach ($grouped_schedule[$d] as $lesson) {
                                                                 $lesson_time_key = $lesson['start_time'] . '-' . $lesson['end_time'];
                                                                 if ($lesson_time_key === $time_key) {
                                                                     $found = true;
+                                                                    $isConflict = $hasConflict && $conflict;
                                                                     ?>
-                                                                    <div class="lesson-item">
-                                                                        <div class="subject"><?= htmlspecialchars($lesson['subject_name'] ?? '—') ?></div>
-                                                                        <?php if ($type === 'student'): ?>
-                                                                            <div class="teacher">
-                                                                                <i class="bi bi-person"></i> 
-                                                                                <?= getTeacherFullNameFromRow($lesson) ?>
-                                                                            </div>
-                                                                        <?php elseif ($type === 'class'): ?>
-                                                                            <div class="teacher">
-                                                                                <i class="bi bi-person"></i> 
-                                                                                <?= getTeacherShortName($lesson) ?>
-                                                                            </div>
-                                                                            <div class="subgroup">
-                                                                                <i class="bi bi-layers"></i> <?= htmlspecialchars($lesson['subgroup_name'] ?? '') ?>
-                                                                            </div>
-                                                                        <?php endif; ?>
+                                                                    <div class="lesson-item <?= $isConflict ? 'conflict' : '' ?> <?= $isConflict ? 'lesson-item-with-conflict' : '' ?>" 
+                                                                         <?php if ($isConflict): ?>
+                                                                         onclick="showConflictModal(<?= htmlspecialchars(json_encode($conflict)) ?>)"
+                                                                         title="Кликните для просмотра конфликта"
+                                                                         <?php endif; ?>>
+                                                                        <div class="subject">
+                                                                            <?= htmlspecialchars($lesson['subject_name'] ?? '—') ?>
+                                                                            <?php if ($isConflict): ?>
+                                                                                <span class="conflict-badge"><i class="bi bi-exclamation-triangle"></i> Конфликт</span>
+                                                                            <?php endif; ?>
+                                                                        </div>
+                                                                        <div class="teacher">
+                                                                            <i class="bi bi-person"></i> 
+                                                                            <?= getTeacherFullNameFromRow($lesson) ?>
+                                                                        </div>
                                                                         <?php if ($lesson['room_name']): ?>
                                                                             <div class="room">
                                                                                 <i class="bi bi-door-closed"></i> <?= htmlspecialchars($lesson['room_name']) ?>
@@ -857,9 +915,14 @@ function getTeacherFullNameFromRow($row) {
                                                                                 <i class="bi bi-info-circle"></i> <?= htmlspecialchars($lesson['additional_info']) ?>
                                                                             </div>
                                                                         <?php endif; ?>
+                                                                        <?php if ($isConflict && $conflict): ?>
+                                                                            <div class="small text-danger mt-1">
+                                                                                <i class="bi bi-exclamation-triangle"></i> 
+                                                                                Конфликт: еще <?= count($conflict['lessons']) - 1 ?> урок(а)
+                                                                            </div>
+                                                                        <?php endif; ?>
                                                                     </div>
                                                                     <?php
-                                                                    break;
                                                                 }
                                                             }
                                                         }
@@ -886,16 +949,9 @@ function getTeacherFullNameFromRow($row) {
                         <?php if ($type === 'teacher'): ?>
                             Для этого учителя пока нет назначенных уроков
                         <?php elseif ($type === 'student'): ?>
-                            Для этого ученика пока нет расписания (возможно, ученик не привязан к подгруппе)
-                        <?php elseif ($type === 'class'): ?>
-                            Для этого класса пока нет расписания
+                            Для этого ученика пока нет расписания (возможно, ученик не добавлен ни в одну группу)
                         <?php endif; ?>
                     </p>
-                    <?php if ($type === 'student' && isset($person_info['class_id'])): ?>
-                        <p class="text-muted small">
-                            <i class="bi bi-info-circle"></i> ID класса ученика: <?= $person_info['class_id'] ?>
-                        </p>
-                    <?php endif; ?>
                 </div>
             <?php else: ?>
                 <div class="no-results">
@@ -909,10 +965,81 @@ function getTeacherFullNameFromRow($row) {
         </div>
     </div>
 
+    <!-- ============================================ -->
+    <!-- Modal: Конфликт -->
+    <!-- ============================================ -->
+    <div class="modal fade conflict-modal" id="conflictModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-exclamation-triangle text-danger"></i> Конфликт в расписании</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="conflictModalBody">
+                    <div class="alert alert-danger">
+                        <i class="bi bi-exclamation-triangle"></i> 
+                        Ученик назначен на несколько уроков в одно и то же время
+                    </div>
+                    <div id="conflictDetails"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         (function() {
             'use strict';
+
+            // ============ Toast System ============
+            function showToast(message, type) {
+                const container = document.getElementById('toastContainer');
+                const toastId = 'toast_' + Date.now();
+                
+                const colors = {
+                    success: 'bg-success text-white',
+                    danger: 'bg-danger text-white',
+                    warning: 'bg-warning text-dark',
+                    info: 'bg-info text-dark'
+                };
+                
+                const icons = {
+                    success: 'bi-check-circle',
+                    danger: 'bi-exclamation-triangle',
+                    warning: 'bi-exclamation-circle',
+                    info: 'bi-info-circle'
+                };
+                
+                const toastHtml = `
+                    <div id="${toastId}" class="toast ${colors[type] || 'bg-info'}" role="alert" aria-live="polite" aria-atomic="true" data-bs-delay="5000">
+                        <div class="toast-header ${colors[type] || 'bg-info'}">
+                            <i class="bi ${icons[type] || 'bi-info-circle'} me-2"></i>
+                            <strong class="me-auto">${type === 'success' ? 'Успех' : type === 'danger' ? 'Ошибка' : 'Информация'}</strong>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="toast"></button>
+                        </div>
+                        <div class="toast-body">
+                            ${message}
+                        </div>
+                    </div>
+                `;
+                
+                container.insertAdjacentHTML('beforeend', toastHtml);
+                
+                const toastElement = document.getElementById(toastId);
+                const toast = new bootstrap.Toast(toastElement, {
+                    animation: true,
+                    autohide: true,
+                    delay: 5000
+                });
+                toast.show();
+                
+                toastElement.addEventListener('hidden.bs.toast', function() {
+                    this.remove();
+                });
+            }
 
             // ============ Navigation ============
             const sidebar = document.getElementById('sidebar');
@@ -953,12 +1080,9 @@ function getTeacherFullNameFromRow($row) {
             // ============ Type Select Change ============
             const typeSelect = document.getElementById('typeSelect');
             const personSelect = document.getElementById('personSelect');
-            const classSelect = document.getElementById('classSelect');
-            const classFilterContainer = document.getElementById('classFilterContainer');
 
             const teachersData = <?= json_encode($teachers) ?>;
             const studentsData = <?= json_encode($students) ?>;
-            const classesData = <?= json_encode($classes) ?>;
 
             function updatePersonSelect(type) {
                 personSelect.innerHTML = '<option value="0">-- Выберите --</option>';
@@ -967,46 +1091,28 @@ function getTeacherFullNameFromRow($row) {
                 
                 if (type === 'teacher') {
                     data = teachersData;
-                    classFilterContainer.style.display = 'none';
                 } else if (type === 'student') {
                     data = studentsData;
-                    classFilterContainer.style.display = 'none';
-                } else if (type === 'class') {
-                    data = classesData;
-                    classFilterContainer.style.display = 'block';
                 }
                 
-                if (type === 'class') {
-                    data.forEach(function(item) {
-                        const option = document.createElement('option');
-                        option.value = item.id;
-                        const label = item.class_number + ' класс' + (item.name ? ' (' + item.name + ')' : '');
-                        option.textContent = label;
-                        if (item.id == <?= $class_id ?>) {
-                            option.selected = true;
+                data.forEach(function(item) {
+                    const option = document.createElement('option');
+                    option.value = item.id;
+                    let label = '';
+                    if (type === 'teacher') {
+                        label = item.last_name + ' ' + item.first_name + (item.patronymic ? ' ' + item.patronymic : '');
+                    } else if (type === 'student') {
+                        label = item.last_name + ' ' + item.first_name + (item.patronymic ? ' ' + item.patronymic : '');
+                        if (item.class_number) {
+                            label += ' (' + item.class_number + ' кл.)';
                         }
-                        personSelect.appendChild(option);
-                    });
-                } else {
-                    data.forEach(function(item) {
-                        const option = document.createElement('option');
-                        option.value = item.id;
-                        let label = '';
-                        if (type === 'teacher') {
-                            label = item.last_name + ' ' + item.first_name + (item.patronymic ? ' ' + item.patronymic : '');
-                        } else if (type === 'student') {
-                            label = item.last_name + ' ' + item.first_name + (item.patronymic ? ' ' + item.patronymic : '');
-                            if (item.class_number) {
-                                label += ' (' + item.class_number + ' кл.)';
-                            }
-                        }
-                        option.textContent = label;
-                        if (item.id == <?= $id ?>) {
-                            option.selected = true;
-                        }
-                        personSelect.appendChild(option);
-                    });
-                }
+                    }
+                    option.textContent = label;
+                    if (item.id == <?= $id ?>) {
+                        option.selected = true;
+                    }
+                    personSelect.appendChild(option);
+                });
             }
 
             typeSelect.addEventListener('change', function() {
@@ -1015,24 +1121,47 @@ function getTeacherFullNameFromRow($row) {
 
             updatePersonSelect(typeSelect.value);
 
-            if (classSelect) {
-                classSelect.addEventListener('change', function() {
-                    const classId = this.value;
-                    const options = personSelect.options;
-                    for (let i = 0; i < options.length; i++) {
-                        if (options[i].value !== '0') {
-                            if (classId === '0') {
-                                options[i].style.display = '';
-                            } else {
-                                const found = classesData.some(function(c) {
-                                    return c.id == options[i].value && c.id == classId;
-                                });
-                                options[i].style.display = found ? '' : 'none';
-                            }
-                        }
-                    }
+            // ============ Conflict Modal ============
+            window.showConflictModal = function(conflictData) {
+                const modal = new bootstrap.Modal(document.getElementById('conflictModal'));
+                const container = document.getElementById('conflictDetails');
+                
+                const dayNames = ['', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
+                const dayName = dayNames[conflictData.day_of_week] || conflictData.day_of_week;
+                
+                let html = `
+                    <div class="mb-3">
+                        <strong><i class="bi bi-clock"></i> ${dayName}, ${conflictData.time}</strong>
+                    </div>
+                    <div class="alert alert-warning small">
+                        <i class="bi bi-info-circle"></i> 
+                        Ученик одновременно назначен на <strong>${conflictData.lessons.length}</strong> урока:
+                    </div>
+                `;
+                
+                conflictData.lessons.forEach(function(lesson, index) {
+                    const isFirst = index === 0;
+                    const teacherName = lesson.teacher_last_name + ' ' + lesson.teacher_first_name + (lesson.teacher_patronymic ? ' ' + lesson.teacher_patronymic : '');
+                    
+                    html += `
+                        <div class="conflict-item">
+                            <div class="lesson-detail ${isFirst ? '' : 'conflict-highlight'}">
+                                <div class="fw-bold">${isFirst ? '✅ Основной урок' : '⚠️ Конфликтующий урок'}</div>
+                                <div><strong>Предмет:</strong> ${lesson.subject_name || '—'}</div>
+                                <div><strong>Учитель:</strong> ${teacherName || '—'}</div>
+                                <div><strong>Кабинет:</strong> ${lesson.room_name || '—'}</div>
+                                <div><strong>Подгруппа:</strong> ${lesson.subgroup_name || '—'}</div>
+                                <div><strong>Группа:</strong> ${lesson.group_name || '—'}</div>
+                                ${lesson.additional_info ? `<div><strong>Доп. инфо:</strong> ${lesson.additional_info}</div>` : ''}
+                                ${lesson.class_name ? `<div><strong>Класс:</strong> ${lesson.class_name}</div>` : ''}
+                            </div>
+                        </div>
+                    `;
                 });
-            }
+                
+                container.innerHTML = html;
+                modal.show();
+            };
 
         })();
     </script>

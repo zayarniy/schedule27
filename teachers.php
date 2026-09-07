@@ -612,9 +612,7 @@ function detectCsvDelimiter($line) {
             <a href="lesson_templates.php" class="nav-link"><i class="bi bi-book"></i> Уроки</a>
             <hr class="mx-3">
             <a href="view_schedule.php" class="nav-link"><i class="bi bi-eye"></i> Просмотр расписания</a>
-            <!--<a href="reports.php" class="nav-link">
-                <i class="bi bi-file-earmark-text"></i> Отчёты
-            </a>-->
+            <a href="reports.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Отчёты</a>
             <a href="backup.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Резервные копии</a>
         </nav>
 
