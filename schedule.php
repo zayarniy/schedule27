@@ -19,6 +19,16 @@ $classes = $db->fetchAll("SELECT * FROM classes ORDER BY class_number");
 $templates = $db->fetchAll("SELECT DISTINCT name FROM lesson_templates ORDER BY name");
 
 // ============================================
+// Получение сохраненных расписаний
+// ============================================
+$savedSchedules = $db->fetchAll("
+    SELECT ss.*, c.class_number, c.name as class_name
+    FROM saved_schedules ss
+    LEFT JOIN classes c ON ss.class_id = c.id
+    ORDER BY ss.created_at DESC
+");
+
+// ============================================
 // Обработка AJAX-запросов
 // ============================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['ajax'] === '1') {
@@ -38,56 +48,164 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
             if (empty($name) || $class_id <= 0 || empty($template_name) || empty($subgroups)) {
                 $response['message'] = 'Заполните все поля';
             } else {
-                $lessons = $db->fetchAll(
-                    "SELECT * FROM lesson_templates WHERE name = :name ORDER BY day_of_week, lesson_order",
-                    ['name' => $template_name]
+                // Проверяем, существует ли уже такое расписание
+                $existing = $db->fetchOne(
+                    "SELECT id FROM saved_schedules WHERE name = :name AND class_id = :class_id AND template_name = :template_name",
+                    ['name' => $name, 'class_id' => $class_id, 'template_name' => $template_name]
                 );
 
-                if (empty($lessons)) {
-                    $response['message'] = 'В шаблоне нет уроков';
+                if ($existing) {
+                    $response['message'] = 'Расписание с таким названием уже существует для этого класса и шаблона';
                 } else {
-                    $saved = 0;
-                    $skipped = 0;
-                    foreach ($subgroups as $subgroup_id) {
-                        foreach ($lessons as $lesson) {
-                            $exists = $db->fetchOne(
-                                "SELECT id FROM schedule WHERE template_id = :template_id AND subgroup_id = :subgroup_id",
-                                ['template_id' => $lesson['id'], 'subgroup_id' => $subgroup_id]
-                            );
-
-                            if (!$exists) {
-                                $db->insert('schedule', [
-                                    'template_id' => $lesson['id'],
-                                    'subgroup_id' => $subgroup_id,
-                                    'teacher_id' => null,
-                                    'subject_id' => null,
-                                    'room_id' => null,
-                                    'student_group_id' => null,
-                                    'additional_info' => null
-                                ]);
-                                $saved++;
-                            } else {
-                                $skipped++;
-                            }
-                        }
-                    }
-
-                    $schedule_info = [
+                    // Сохраняем расписание в таблицу saved_schedules
+                    $schedule_id = $db->insert('saved_schedules', [
                         'name' => $name,
                         'class_id' => $class_id,
-                        'template' => $template_name,
-                        'subgroups' => $subgroups,
-                        'created' => date('Y-m-d H:i:s')
+                        'template_name' => $template_name,
+                        'subgroups' => json_encode($subgroups)
+                    ]);
+
+                    $lessons = $db->fetchAll(
+                        "SELECT * FROM lesson_templates WHERE name = :name ORDER BY day_of_week, lesson_order",
+                        ['name' => $template_name]
+                    );
+
+                    if (empty($lessons)) {
+                        $response['message'] = 'В шаблоне нет уроков';
+                    } else {
+                        $saved = 0;
+                        $skipped = 0;
+                        foreach ($subgroups as $subgroup_id) {
+                            foreach ($lessons as $lesson) {
+                                $exists = $db->fetchOne(
+                                    "SELECT id FROM schedule WHERE template_id = :template_id AND subgroup_id = :subgroup_id",
+                                    ['template_id' => $lesson['id'], 'subgroup_id' => $subgroup_id]
+                                );
+
+                                if (!$exists) {
+                                    $db->insert('schedule', [
+                                        'template_id' => $lesson['id'],
+                                        'subgroup_id' => $subgroup_id,
+                                        'teacher_id' => null,
+                                        'subject_id' => null,
+                                        'room_id' => null,
+                                        'student_group_id' => null,
+                                        'additional_info' => null
+                                    ]);
+                                    $saved++;
+                                } else {
+                                    $skipped++;
+                                }
+                            }
+                        }
+
+                        $_SESSION['schedule2_last'] = [
+                            'name' => $name,
+                            'class_id' => $class_id,
+                            'template' => $template_name,
+                            'subgroups' => $subgroups,
+                            'created' => date('Y-m-d H:i:s')
+                        ];
+
+                        $response['success'] = true;
+                        $response['message'] = "Расписание \"$name\" успешно создано! Добавлено $saved занятий";
+                        if ($skipped > 0) {
+                            $response['message'] .= ", пропущено (уже существуют): $skipped";
+                        }
+                        $response['data'] = [
+                            'schedule_id' => $schedule_id,
+                            'name' => $name,
+                            'class_id' => $class_id,
+                            'template_name' => $template_name
+                        ];
+                    }
+                }
+            }
+        }
+
+        // Получение списка сохраненных расписаний
+        elseif ($action === 'get_saved_schedules') {
+            $schedules = $db->fetchAll("
+                SELECT ss.*, c.class_number, c.name as class_name
+                FROM saved_schedules ss
+                LEFT JOIN classes c ON ss.class_id = c.id
+                ORDER BY ss.created_at DESC
+            ");
+            $response['success'] = true;
+            $response['data'] = $schedules;
+        }
+
+        // Загрузка расписания по ID
+        elseif ($action === 'load_schedule_by_id') {
+            $schedule_id = intval($_POST['schedule_id'] ?? 0);
+            if ($schedule_id <= 0) {
+                $response['message'] = 'Неверный ID расписания';
+            } else {
+                $schedule = $db->fetchOne("
+                    SELECT ss.*, c.class_number, c.name as class_name
+                    FROM saved_schedules ss
+                    LEFT JOIN classes c ON ss.class_id = c.id
+                    WHERE ss.id = :id
+                ", ['id' => $schedule_id]);
+
+                if (!$schedule) {
+                    $response['message'] = 'Расписание не найдено';
+                } else {
+                    $_SESSION['schedule2_last'] = [
+                        'name' => $schedule['name'],
+                        'class_id' => $schedule['class_id'],
+                        'template' => $schedule['template_name'],
+                        'subgroups' => json_decode($schedule['subgroups'], true),
+                        'created' => $schedule['created_at']
                     ];
 
-                    $_SESSION['schedule2_last'] = $schedule_info;
-
                     $response['success'] = true;
-                    $response['message'] = "Расписание успешно создано! Добавлено $saved занятий";
-                    if ($skipped > 0) {
-                        $response['message'] .= ", пропущено (уже существуют): $skipped";
+                    $response['data'] = $schedule;
+                }
+            }
+        }
+
+        // Удаление расписания
+        elseif ($action === 'delete_schedule') {
+            $schedule_id = intval($_POST['schedule_id'] ?? 0);
+            if ($schedule_id <= 0) {
+                $response['message'] = 'Неверный ID расписания';
+            } else {
+                // Получаем информацию о расписании перед удалением
+                $schedule = $db->fetchOne("SELECT * FROM saved_schedules WHERE id = :id", ['id' => $schedule_id]);
+                
+                if ($schedule) {
+                    // Удаляем все записи расписания для этой комбинации
+                    $template_lessons = $db->fetchAll(
+                        "SELECT id FROM lesson_templates WHERE name = :name",
+                        ['name' => $schedule['template_name']]
+                    );
+                    
+                    $template_ids = array_column($template_lessons, 'id');
+                    $subgroups = json_decode($schedule['subgroups'], true);
+                    
+                    if (!empty($template_ids) && !empty($subgroups)) {
+                        $placeholders = implode(',', array_fill(0, count($template_ids), '?'));
+                        $sub_placeholders = implode(',', array_fill(0, count($subgroups), '?'));
+                        
+                        $db->query(
+                            "DELETE FROM schedule WHERE template_id IN ($placeholders) AND subgroup_id IN ($sub_placeholders)",
+                            array_merge($template_ids, $subgroups)
+                        );
                     }
-                    $response['data'] = $schedule_info;
+                    
+                    // Удаляем запись о расписании
+                    $db->delete('saved_schedules', 'id = :id', ['id' => $schedule_id]);
+                    
+                    // Очищаем сессию, если это было текущее расписание
+                    if (isset($_SESSION['schedule2_last']) && $_SESSION['schedule2_last']['name'] == $schedule['name']) {
+                        unset($_SESSION['schedule2_last']);
+                    }
+                    
+                    $response['success'] = true;
+                    $response['message'] = 'Расписание "' . $schedule['name'] . '" удалено вместе со всеми записями';
+                } else {
+                    $response['message'] = 'Расписание не найдено';
                 }
             }
         }
@@ -205,6 +323,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
 
                 $response['success'] = true;
                 $response['message'] = 'Ячейка обновлена';
+                $response['data'] = $updated;
+            }
+        }
+
+        // Очистка ячейки
+        elseif ($action === 'clear_cell') {
+            $schedule_id = intval($_POST['schedule_id'] ?? 0);
+            if ($schedule_id <= 0) {
+                $response['message'] = 'Неверный ID записи';
+            } else {
+                $db->update('schedule', [
+                    'teacher_id' => null,
+                    'subject_id' => null,
+                    'room_id' => null,
+                    'student_group_id' => null,
+                    'additional_info' => null
+                ], 'id = :id', ['id' => $schedule_id]);
+
+                $updated = $db->fetchOne("
+                    SELECT 
+                        s.*,
+                        t.last_name AS teacher_last_name,
+                        t.first_name AS teacher_first_name,
+                        t.patronymic AS teacher_patronymic,
+                        sub.name AS subject_name,
+                        r.name AS room_name,
+                        sg.name AS group_name,
+                        sg.class_id AS group_class_id,
+                        sg.id AS group_id
+                    FROM schedule s
+                    LEFT JOIN teachers t ON s.teacher_id = t.id
+                    LEFT JOIN subjects sub ON s.subject_id = sub.id
+                    LEFT JOIN rooms r ON s.room_id = r.id
+                    LEFT JOIN student_groups sg ON s.student_group_id = sg.id
+                    WHERE s.id = :id
+                ", ['id' => $schedule_id]);
+
+                $response['success'] = true;
+                $response['message'] = 'Ячейка очищена';
                 $response['data'] = $updated;
             }
         }
@@ -859,16 +1016,6 @@ $last_settings = isset($_SESSION['schedule2_last']) ? $_SESSION['schedule2_last'
 $view_class_id = $last_settings['class_id'] ?? 0;
 $view_template = $last_settings['template'] ?? '';
 $view_schedule_name = $last_settings['name'] ?? '';
-
-if (isset($_GET['class_id'])) {
-    $view_class_id = intval($_GET['class_id']);
-}
-if (isset($_GET['template'])) {
-    $view_template = trim($_GET['template']);
-}
-if (isset($_GET['schedule_name'])) {
-    $view_schedule_name = trim($_GET['schedule_name']);
-}
 
 $class_subgroups = [];
 $schedule_data = [];
@@ -1751,6 +1898,37 @@ function getTeacherFullName($teacher)
             padding: 2px 6px;
         }
 
+        /* Стили для селектора расписаний */
+        .schedule-selector {
+            background: #fff;
+            border-radius: 12px;
+            padding: 12px 20px;
+            margin-bottom: 16px;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .schedule-selector select {
+            flex: 1;
+            min-width: 200px;
+            padding: 6px 12px;
+            border-radius: 6px;
+            border: 1px solid #dee2e6;
+            background: #fff;
+        }
+
+        .schedule-selector .btn {
+            white-space: nowrap;
+        }
+
+        .schedule-selector .current-label {
+            font-size: 0.85rem;
+            color: #6c757d;
+        }
+
         @media (max-width: 768px) {
             .sidebar {
                 transform: translateX(-100%);
@@ -1851,6 +2029,15 @@ function getTeacherFullName($teacher)
                 margin-top: 4px;
                 justify-content: flex-end;
             }
+
+            .schedule-selector {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .schedule-selector select {
+                min-width: 100%;
+            }
         }
 
         .sidebar-overlay {
@@ -1877,7 +2064,6 @@ function getTeacherFullName($teacher)
                 opacity: 0;
                 transform: translateY(10px);
             }
-
             to {
                 opacity: 1;
                 transform: translateY(0);
@@ -1942,7 +2128,6 @@ function getTeacherFullName($teacher)
             <a href="reports.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Отчёты</a>
             <a href="backup.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Резервные копии</a>
         </nav>
-
     </div>
 
     <!-- Main Content -->
@@ -1951,17 +2136,41 @@ function getTeacherFullName($teacher)
             <!-- Header -->
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                 <div>
-                    <h4 class="mb-0"><i class="bi bi-table text-primary"></i> Расписание 2</h4>
+                    <h4 class="mb-0"><i class="bi bi-table text-primary"></i> Расписание</h4>
                     <small class="text-muted">Новая версия расписания</small>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
                     <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createScheduleModal">
-                        <i class="bi bi-plus-circle"></i> Создать расписание
+                        <i class="bi bi-plus-circle"></i> Создать
                     </button>
                     <button class="btn btn-outline-danger btn-sm" id="checkConflictsBtn">
                         <i class="bi bi-exclamation-triangle"></i> Проверить конфликты
                     </button>
                 </div>
+            </div>
+
+            <!-- Schedule Selector -->
+            <div class="schedule-selector">
+                <span class="current-label"><i class="bi bi-list-ul"></i> Расписание:</span>
+                <select id="scheduleSelector" class="form-select form-select-sm">
+                    <option value="0">-- Выберите расписание --</option>
+                    <?php foreach ($savedSchedules as $schedule): ?>
+                        <option value="<?= $schedule['id'] ?>" 
+                            <?= ($view_schedule_name == $schedule['name'] && $view_class_id == $schedule['class_id']) ? 'selected' : '' ?>>
+                            <?= htmlspecialchars($schedule['name']) ?> 
+                            (<?= $schedule['class_number'] ?? '' ?> кл., <?= htmlspecialchars($schedule['template_name']) ?>)
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <button class="btn btn-outline-primary btn-sm" id="loadScheduleBtn">
+                    <i class="bi bi-arrow-right"></i> Загрузить
+                </button>
+                <button class="btn btn-outline-danger btn-sm" id="deleteScheduleBtn">
+                    <i class="bi bi-trash"></i> Удалить
+                </button>
+                <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createScheduleModal" title="Создать новое расписание">
+                    <i class="bi bi-plus-circle"></i>
+                </button>
             </div>
 
             <!-- Quick Actions -->
@@ -2030,48 +2239,14 @@ function getTeacherFullName($teacher)
                 </div>
             </div>
 
-            <!-- Filter -->
-            <div class="filter-section">
-                <form id="filterForm" class="row g-2 align-items-end">
-                    <div class="col-12 col-md-4">
-                        <label class="form-label small text-muted">Класс</label>
-                        <select class="form-select" name="class_id" id="filterClass">
-                            <option value="0">Выберите класс</option>
-                            <?php foreach ($classes as $class): ?>
-                                <option value="<?= $class['id'] ?>" <?= $view_class_id == $class['id'] ? 'selected' : '' ?>>
-                                    <?= $class['class_number'] ?> класс
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <label class="form-label small text-muted">Шаблон</label>
-                        <select class="form-select" name="template" id="filterTemplate">
-                            <option value="">Выберите шаблон</option>
-                            <?php foreach ($templates as $template): ?>
-                                <option value="<?= htmlspecialchars($template['name']) ?>"
-                                    <?= $view_template == $template['name'] ? 'selected' : '' ?>>
-                                    <?= htmlspecialchars($template['name']) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <button type="button" class="btn btn-primary btn-sm w-100" id="loadScheduleBtn">
-                            <i class="bi bi-search"></i> Загрузить
-                        </button>
-                    </div>
-                </form>
-            </div>
-
             <!-- Schedule Grid Container -->
             <div id="scheduleContainer">
                 <?php if ($view_class_id > 0 && !empty($view_template) && !empty($class_subgroups) && !empty($template_lessons)): ?>
                 <?php else: ?>
                     <div class="text-center no-results">
                         <i class="bi bi-table" style="font-size: 4rem; color: #dee2e6;"></i>
-                        <h5 class="mt-3 text-muted">Выберите параметры для просмотра</h5>
-                        <p class="text-muted small">Выберите класс и шаблон уроков, затем нажмите "Загрузить"</p>
+                        <h5 class="mt-3 text-muted">Выберите расписание для просмотра</h5>
+                        <p class="text-muted small">Создайте новое расписание или выберите существующее из списка</p>
                     </div>
                 <?php endif; ?>
             </div>
@@ -2473,7 +2648,8 @@ function getTeacherFullName($teacher)
                 groupPanelCollapsed: false,
                 groupsSectionCollapsed: false,
                 membersSectionCollapsed: false,
-                groupsCache: {}
+                groupsCache: {},
+                currentScheduleName: null
             };
 
             // ============ Toast System ============
@@ -2812,31 +2988,63 @@ function getTeacherFullName($teacher)
                         const modal = bootstrap.Modal.getInstance(document.getElementById('createScheduleModal'));
                         if (modal) modal.hide();
 
-                        document.getElementById('filterClass').value = classId;
-                        document.getElementById('filterTemplate').value = templateName;
-                        loadSchedule();
+                        // Обновляем список расписаний
+                        loadSavedSchedules(function () {
+                            // Выбираем созданное расписание
+                            if (result.data && result.data.schedule_id) {
+                                document.getElementById('scheduleSelector').value = result.data.schedule_id;
+                                loadScheduleById(result.data.schedule_id);
+                            }
+                        });
                     }
                 });
             });
 
-            // ============ Load Schedule ============
-            document.getElementById('loadScheduleBtn').addEventListener('click', function () {
-                loadSchedule();
-            });
+            // ============ Load Saved Schedules ============
+            function loadSavedSchedules(callback) {
+                const formData = new FormData();
+                formData.append('action', 'get_saved_schedules');
 
-            function loadSchedule() {
-                const classId = document.getElementById('filterClass').value;
-                const templateName = document.getElementById('filterTemplate').value;
+                ajaxRequest(formData, function (result) {
+                    if (result.success && result.data) {
+                        const select = document.getElementById('scheduleSelector');
+                        const currentValue = select.value;
+                        select.innerHTML = '<option value="0">-- Выберите расписание --</option>';
+                        result.data.forEach(function (schedule) {
+                            const option = document.createElement('option');
+                            option.value = schedule.id;
+                            option.textContent = schedule.name + ' (' + (schedule.class_number || '') + ' кл., ' + schedule.template_name + ')';
+                            select.appendChild(option);
+                        });
+                        if (currentValue && currentValue !== '0') {
+                            select.value = currentValue;
+                        }
+                        if (callback) callback();
+                    }
+                });
+            }
 
-                if (!classId || classId === '0') {
-                    showToast('Выберите класс', 'warning');
+            // ============ Load Schedule by ID ============
+            function loadScheduleById(scheduleId) {
+                if (!scheduleId || scheduleId === '0') {
+                    showToast('Выберите расписание', 'warning');
                     return;
                 }
-                if (!templateName) {
-                    showToast('Выберите шаблон', 'warning');
-                    return;
-                }
 
+                const formData = new FormData();
+                formData.append('action', 'load_schedule_by_id');
+                formData.append('schedule_id', scheduleId);
+
+                ajaxRequest(formData, function (result) {
+                    if (result.success && result.data) {
+                        state.currentScheduleName = result.data.name;
+                        loadScheduleData(result.data.class_id, result.data.template_name);
+                    }
+                });
+            }
+
+            // ============ Load Schedule Data ============
+            function loadScheduleData(classId, templateName) {
                 const formData = new FormData();
                 formData.append('action', 'get_schedule');
                 formData.append('class_id', classId);
@@ -2850,6 +3058,49 @@ function getTeacherFullName($teacher)
                     }
                 });
             }
+
+            // ============ Schedule Selector ============
+            document.getElementById('loadScheduleBtn').addEventListener('click', function () {
+                const selectedId = document.getElementById('scheduleSelector').value;
+                loadScheduleById(selectedId);
+            });
+
+            // ============ Delete Schedule ============
+            document.getElementById('deleteScheduleBtn').addEventListener('click', function () {
+                const selectedId = document.getElementById('scheduleSelector').value;
+                if (!selectedId || selectedId === '0') {
+                    showToast('Выберите расписание для удаления', 'warning');
+                    return;
+                }
+
+                const selectedOption = document.querySelector('#scheduleSelector option[value="' + selectedId + '"]');
+                const scheduleName = selectedOption ? selectedOption.textContent : '';
+
+                if (!confirm('Удалить расписание "' + scheduleName + '"?\n\nВсе связанные записи будут удалены без возможности восстановления.')) return;
+
+                const formData = new FormData();
+                formData.append('action', 'delete_schedule');
+                formData.append('schedule_id', selectedId);
+
+                ajaxRequest(formData, function (result) {
+                    if (result.success) {
+                        loadSavedSchedules(function () {
+                            document.getElementById('scheduleSelector').value = '0';
+                            document.getElementById('scheduleContainer').innerHTML = `
+                                <div class="text-center no-results">
+                                    <i class="bi bi-table" style="font-size: 4rem; color: #dee2e6;"></i>
+                                    <h5 class="mt-3 text-muted">Выберите расписание для просмотра</h5>
+                                    <p class="text-muted small">Создайте новое расписание или выберите существующее из списка</p>
+                                </div>
+                            `;
+                            // Очищаем сессию
+                            localStorage.removeItem('schedule2_class_id');
+                            localStorage.removeItem('schedule2_template');
+                            showToast('Расписание удалено', 'success');
+                        });
+                    }
+                });
+            });
 
             // ============ Render Schedule ============
             function renderSchedule(data) {
@@ -3402,9 +3653,7 @@ function getTeacherFullName($teacher)
                 });
                 container.innerHTML = html;
 
-                // Важно: добавляем обработчики drag для групп из панели
                 document.querySelectorAll('.group-item[draggable="true"]').forEach(function (el) {
-                    // Удаляем старые обработчики, если есть
                     el.removeEventListener('dragstart', onGroupItemDragStart);
                     el.removeEventListener('dragend', onGroupItemDragEnd);
 
@@ -3413,7 +3662,6 @@ function getTeacherFullName($teacher)
                 });
             }
 
-            // Отдельные обработчики для групп из панели
             function onGroupItemDragStart(e) {
                 const groupId = this.getAttribute('data-group-id');
                 const groupName = this.getAttribute('data-group-name');
@@ -4033,14 +4281,14 @@ function getTeacherFullName($teacher)
                     </div>
                 `;
 
-                const classId = document.getElementById('filterClass').value;
-                const templateName = document.getElementById('filterTemplate').value;
+                const classId = localStorage.getItem('schedule2_class_id');
+                const templateName = localStorage.getItem('schedule2_template');
 
                 if (!classId || classId === '0') {
                     container.innerHTML = `
                         <div class="alert alert-warning">
                             <i class="bi bi-exclamation-triangle"></i> 
-                            Сначала загрузите расписание (выберите класс и шаблон)
+                            Сначала загрузите расписание
                         </div>
                     `;
                     return;
@@ -4158,7 +4406,6 @@ function getTeacherFullName($teacher)
 
                 ajaxRequest(formData, function (result) {
                     if (result.success) {
-                        // Обновляем список конфликтов
                         document.getElementById('checkConflictsBtn').click();
                         showToast('Группа удалена с ячейки', 'success');
                     }
@@ -4167,11 +4414,8 @@ function getTeacherFullName($teacher)
 
             // ============ Открыть редактирование группы из конфликта ============
             window.openEditGroupModalFromConflict = function (groupId) {
-                // Закрываем модальное окно конфликтов
                 const conflictModal = bootstrap.Modal.getInstance(document.getElementById('conflictModal'));
                 if (conflictModal) conflictModal.hide();
-
-                // Открываем редактирование группы
                 openEditGroupModal(groupId);
             };
 
@@ -4180,9 +4424,7 @@ function getTeacherFullName($teacher)
             let dragData = null;
             let ghostElement = null;
 
-            // Обработчик dragstart для ячеек
             document.addEventListener('dragstart', function (e) {
-                // Проверяем, что это не группа из панели (у них свои обработчики)
                 if (e.target.closest('.group-item')) {
                     return;
                 }
@@ -4236,7 +4478,6 @@ function getTeacherFullName($teacher)
                 dragSource = cell;
             });
 
-            // Обработчик dragend
             document.addEventListener('dragend', function (e) {
                 if (ghostElement) {
                     ghostElement.remove();
@@ -4253,12 +4494,10 @@ function getTeacherFullName($teacher)
                 });
             });
 
-            // Обработчик dragover (единый)
             document.addEventListener('dragover', function (e) {
                 e.preventDefault();
                 e.dataTransfer.dropEffect = 'copy';
 
-                // Обновляем позицию ghost элемента
                 if (ghostElement) {
                     ghostElement.style.left = (e.clientX + 15) + 'px';
                     ghostElement.style.top = (e.clientY + 15) + 'px';
@@ -4270,19 +4509,15 @@ function getTeacherFullName($teacher)
                 });
 
                 if (cell) {
-                    // Проверяем, есть ли данные для перетаскивания
                     try {
                         const data = JSON.parse(e.dataTransfer.getData('text/plain'));
                         if (data && (data.type === 'cell' || data.type === 'group' || data.type === 'group_from_cell')) {
                             cell.classList.add('drag-over');
                         }
-                    } catch (err) {
-                        // Игнорируем ошибки
-                    }
+                    } catch (err) { }
                 }
             });
 
-            // Обработчик drop (единый)
             document.addEventListener('drop', function (e) {
                 e.preventDefault();
 
@@ -4305,7 +4540,6 @@ function getTeacherFullName($teacher)
                     const data = JSON.parse(e.dataTransfer.getData('text/plain'));
                     if (!data) return;
 
-                    // Обработка группы из панели или из ячейки
                     if (data.type === 'group' || data.type === 'group_from_cell') {
                         const scheduleId = cell.getAttribute('data-schedule-id');
                         if (!scheduleId) {
@@ -4332,7 +4566,6 @@ function getTeacherFullName($teacher)
                         return;
                     }
 
-                    // Обработка копирования ячейки
                     if (data.type === 'cell') {
                         const targetId = cell.getAttribute('data-schedule-id');
                         if (!targetId) {
@@ -4414,17 +4647,12 @@ function getTeacherFullName($teacher)
             // ============ Auto-load ============
             document.addEventListener('DOMContentLoaded', function () {
                 loadAllGroupsToCache();
+                loadSavedSchedules();
 
                 const savedClass = localStorage.getItem('schedule2_class_id');
                 const savedTemplate = localStorage.getItem('schedule2_template');
                 const savedGroupClass = localStorage.getItem('schedule2_group_class');
 
-                if (savedClass) {
-                    document.getElementById('filterClass').value = savedClass;
-                }
-                if (savedTemplate) {
-                    document.getElementById('filterTemplate').value = savedTemplate;
-                }
                 if (savedGroupClass) {
                     document.getElementById('groupClassFilter').value = savedGroupClass;
                     if (savedGroupClass !== '0') {
@@ -4432,8 +4660,9 @@ function getTeacherFullName($teacher)
                     }
                 }
 
+                // Автоматически загружаем последнее расписание, если есть
                 if (savedClass && savedTemplate) {
-                    loadSchedule();
+                    loadScheduleData(savedClass, savedTemplate);
                 }
             });
 

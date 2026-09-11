@@ -645,7 +645,6 @@ function getFullDayName($day) {
             <a href="reports.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Отчёты</a>
             <a href="backup.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Резервные копии</a>
         </nav>
-
     </div>
 
     <!-- Main Content -->
