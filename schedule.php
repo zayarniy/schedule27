@@ -173,35 +173,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
             } else {
                 // Получаем информацию о расписании перед удалением
                 $schedule = $db->fetchOne("SELECT * FROM saved_schedules WHERE id = :id", ['id' => $schedule_id]);
-                
+
                 if ($schedule) {
                     // Удаляем все записи расписания для этой комбинации
                     $template_lessons = $db->fetchAll(
                         "SELECT id FROM lesson_templates WHERE name = :name",
                         ['name' => $schedule['template_name']]
                     );
-                    
+
                     $template_ids = array_column($template_lessons, 'id');
                     $subgroups = json_decode($schedule['subgroups'], true);
-                    
+
                     if (!empty($template_ids) && !empty($subgroups)) {
                         $placeholders = implode(',', array_fill(0, count($template_ids), '?'));
                         $sub_placeholders = implode(',', array_fill(0, count($subgroups), '?'));
-                        
+
                         $db->query(
                             "DELETE FROM schedule WHERE template_id IN ($placeholders) AND subgroup_id IN ($sub_placeholders)",
                             array_merge($template_ids, $subgroups)
                         );
                     }
-                    
+
                     // Удаляем запись о расписании
                     $db->delete('saved_schedules', 'id = :id', ['id' => $schedule_id]);
-                    
+
                     // Очищаем сессию, если это было текущее расписание
                     if (isset($_SESSION['schedule2_last']) && $_SESSION['schedule2_last']['name'] == $schedule['name']) {
                         unset($_SESSION['schedule2_last']);
                     }
-                    
+
                     $response['success'] = true;
                     $response['message'] = 'Расписание "' . $schedule['name'] . '" удалено вместе со всеми записями';
                 } else {
@@ -2064,6 +2064,7 @@ function getTeacherFullName($teacher)
                 opacity: 0;
                 transform: translateY(10px);
             }
+
             to {
                 opacity: 1;
                 transform: translateY(0);
@@ -2073,6 +2074,21 @@ function getTeacherFullName($teacher)
         .btn-create-schedule {
             padding: 12px 30px;
             font-weight: 600;
+        }
+
+        .sticky-top-area {
+            position: sticky;
+            top: 56px;
+            /* высота navbar */
+            z-index: 100;
+            background: #f8f9fa;
+            /* фон как у body, чтобы содержимое под ним не «просвечивало» */
+            padding-top: 10px;
+            padding-bottom: 10px;
+            margin-bottom: 10px;
+
+            /* Плавное залипание, если захотите добавить тень */
+            transition: box-shadow 0.2s;
         }
     </style>
 </head>
@@ -2133,112 +2149,115 @@ function getTeacherFullName($teacher)
     <!-- Main Content -->
     <div class="main-content fade-in" id="mainContent">
         <div class="container-fluid">
-            <!-- Header -->
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                <div>
-                    <h4 class="mb-0"><i class="bi bi-table text-primary"></i> Расписание</h4>
-                    <small class="text-muted">Новая версия расписания</small>
-                </div>
-                <div class="d-flex flex-wrap gap-2">
-                    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createScheduleModal">
-                        <i class="bi bi-plus-circle"></i> Создать
-                    </button>
-                    <button class="btn btn-outline-danger btn-sm" id="checkConflictsBtn">
-                        <i class="bi bi-exclamation-triangle"></i> Проверить конфликты
-                    </button>
-                </div>
-            </div>
-
-            <!-- Schedule Selector -->
-            <div class="schedule-selector">
-                <span class="current-label"><i class="bi bi-list-ul"></i> Расписание:</span>
-                <select id="scheduleSelector" class="form-select form-select-sm">
-                    <option value="0">-- Выберите расписание --</option>
-                    <?php foreach ($savedSchedules as $schedule): ?>
-                        <option value="<?= $schedule['id'] ?>" 
-                            <?= ($view_schedule_name == $schedule['name'] && $view_class_id == $schedule['class_id']) ? 'selected' : '' ?>>
-                            <?= htmlspecialchars($schedule['name']) ?> 
-                            (<?= $schedule['class_number'] ?? '' ?> кл., <?= htmlspecialchars($schedule['template_name']) ?>)
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-                <button class="btn btn-outline-primary btn-sm" id="loadScheduleBtn">
-                    <i class="bi bi-arrow-right"></i> Загрузить
-                </button>
-                <button class="btn btn-outline-danger btn-sm" id="deleteScheduleBtn">
-                    <i class="bi bi-trash"></i> Удалить
-                </button>
-                <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createScheduleModal" title="Создать новое расписание">
-                    <i class="bi bi-plus-circle"></i>
-                </button>
-            </div>
-
-            <!-- Quick Actions -->
-            <div class="quick-actions">
-                <span class="label"><i class="bi bi-plus-circle"></i> Быстрое добавление:</span>
-
-                <form class="quick-add-form" onsubmit="return quickAdd(this, 'quick_add_subject')">
-                    <input type="text" name="name" placeholder="Предмет" class="form-control form-control-sm"
-                        style="width: 100px;" required>
-                    <button type="submit" class="btn btn-outline-primary btn-sm" title="Добавить предмет">
-                        <i class="bi bi-book"></i>
-                    </button>
-                </form>
-
-                <form class="quick-add-form" onsubmit="return quickAdd(this, 'quick_add_room')">
-                    <input type="text" name="name" placeholder="Кабинет" class="form-control form-control-sm"
-                        style="width: 80px;" required>
-                    <button type="submit" class="btn btn-outline-success btn-sm" title="Добавить кабинет">
-                        <i class="bi bi-door-closed"></i>
-                    </button>
-                </form>
-
-                <form class="quick-add-form" onsubmit="return quickAddTeacher(this)">
-                    <input type="text" name="last_name" placeholder="Фамилия" class="form-control form-control-sm"
-                        style="width: 80px;" required>
-                    <input type="text" name="first_name" placeholder="Имя" class="form-control form-control-sm"
-                        style="width: 70px;" required>
-                    <input type="text" name="patronymic" placeholder="Отчество" class="form-control form-control-sm"
-                        style="width: 70px;">
-                    <button type="submit" class="btn btn-outline-warning btn-sm" title="Добавить учителя">
-                        <i class="bi bi-person-badge"></i>
-                    </button>
-                </form>
-            </div>
-
-            <!-- Group Tool Panel -->
-            <div class="group-tool-panel" id="groupToolPanel">
-                <div class="panel-header">
-                    <div class="title">
-                        <i class="bi bi-people"></i> Группы
-                        <span class="text-muted small fw-normal ms-2">Перетащите группу на ячейку</span>
+            <div class="sticky-top-area">
+                <!-- Header -->
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div>
+                        <h4 class="mb-0"><i class="bi bi-table text-primary"></i> Расписание</h4>
+                        <small class="text-muted">Новая версия расписания</small>
                     </div>
-                    <div class="d-flex gap-2 align-items-center flex-wrap">
-                        <div class="class-filter">
-                            <select class="form-select form-select-sm" id="groupClassFilter" style="width: 130px;">
-                                <option value="0">Все классы</option>
-                                <?php foreach ($classes as $class): ?>
-                                    <option value="<?= $class['id'] ?>">
-                                        <?= $class['class_number'] ?> класс
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <button class="btn btn-sm btn-outline-primary" id="openGroupsModalBtn">
-                            <i class="bi bi-people"></i> Управление группами
+                    <div class="d-flex flex-wrap gap-2">
+                        <button class="btn btn-primary btn-sm" data-bs-toggle="modal"
+                            data-bs-target="#createScheduleModal">
+                            <i class="bi bi-plus-circle"></i> Создать
                         </button>
-                        <span class="panel-toggle-icon" id="groupPanelToggle" title="Свернуть/развернуть группы">
-                            <i class="bi bi-chevron-up"></i>
-                        </span>
+                        <button class="btn btn-outline-danger btn-sm" id="checkConflictsBtn">
+                            <i class="bi bi-exclamation-triangle"></i> Проверить конфликты
+                        </button>
                     </div>
                 </div>
-                <div class="group-list-container" id="groupListContainer">
-                    <div class="group-list" id="groupList">
-                        <div class="no-groups">Выберите класс для загрузки групп</div>
+
+                <!-- Schedule Selector -->
+                <div class="schedule-selector">
+                    <span class="current-label"><i class="bi bi-list-ul"></i> Расписание:</span>
+                    <select id="scheduleSelector" class="form-select form-select-sm">
+                        <option value="0">-- Выберите расписание --</option>
+                        <?php foreach ($savedSchedules as $schedule): ?>
+                            <option value="<?= $schedule['id'] ?>" <?= ($view_schedule_name == $schedule['name'] && $view_class_id == $schedule['class_id']) ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($schedule['name']) ?>
+                                (<?= $schedule['class_number'] ?? '' ?> кл.,
+                                <?= htmlspecialchars($schedule['template_name']) ?>)
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <button class="btn btn-outline-primary btn-sm" id="loadScheduleBtn">
+                        <i class="bi bi-arrow-right"></i> Загрузить
+                    </button>
+                    <button class="btn btn-outline-danger btn-sm" id="deleteScheduleBtn">
+                        <i class="bi bi-trash"></i> Удалить
+                    </button>
+                    <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal"
+                        data-bs-target="#createScheduleModal" title="Создать новое расписание">
+                        <i class="bi bi-plus-circle"></i>
+                    </button>
+                </div>
+
+                <!-- Quick Actions -->
+                <div class="quick-actions">
+                    <span class="label"><i class="bi bi-plus-circle"></i> Быстрое добавление:</span>
+
+                    <form class="quick-add-form" onsubmit="return quickAdd(this, 'quick_add_subject')">
+                        <input type="text" name="name" placeholder="Предмет" class="form-control form-control-sm"
+                            style="width: 100px;" required>
+                        <button type="submit" class="btn btn-outline-primary btn-sm" title="Добавить предмет">
+                            <i class="bi bi-book"></i>
+                        </button>
+                    </form>
+
+                    <form class="quick-add-form" onsubmit="return quickAdd(this, 'quick_add_room')">
+                        <input type="text" name="name" placeholder="Кабинет" class="form-control form-control-sm"
+                            style="width: 80px;" required>
+                        <button type="submit" class="btn btn-outline-success btn-sm" title="Добавить кабинет">
+                            <i class="bi bi-door-closed"></i>
+                        </button>
+                    </form>
+
+                    <form class="quick-add-form" onsubmit="return quickAddTeacher(this)">
+                        <input type="text" name="last_name" placeholder="Фамилия" class="form-control form-control-sm"
+                            style="width: 80px;" required>
+                        <input type="text" name="first_name" placeholder="Имя" class="form-control form-control-sm"
+                            style="width: 70px;" required>
+                        <input type="text" name="patronymic" placeholder="Отчество" class="form-control form-control-sm"
+                            style="width: 70px;">
+                        <button type="submit" class="btn btn-outline-warning btn-sm" title="Добавить учителя">
+                            <i class="bi bi-person-badge"></i>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Group Tool Panel -->
+                <div class="group-tool-panel" id="groupToolPanel">
+                    <div class="panel-header">
+                        <div class="title">
+                            <i class="bi bi-people"></i> Группы
+                            <span class="text-muted small fw-normal ms-2">Перетащите группу на ячейку</span>
+                        </div>
+                        <div class="d-flex gap-2 align-items-center flex-wrap">
+                            <div class="class-filter">
+                                <select class="form-select form-select-sm" id="groupClassFilter" style="width: 130px;">
+                                    <option value="0">Все классы</option>
+                                    <?php foreach ($classes as $class): ?>
+                                        <option value="<?= $class['id'] ?>">
+                                            <?= $class['class_number'] ?> класс
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <button class="btn btn-sm btn-outline-primary" id="openGroupsModalBtn">
+                                <i class="bi bi-people"></i> Управление группами
+                            </button>
+                            <span class="panel-toggle-icon" id="groupPanelToggle" title="Свернуть/развернуть группы">
+                                <i class="bi bi-chevron-up"></i>
+                            </span>
+                        </div>
+                    </div>
+                    <div class="group-list-container" id="groupListContainer">
+                        <div class="group-list" id="groupList">
+                            <div class="no-groups">Выберите класс для загрузки групп</div>
+                        </div>
                     </div>
                 </div>
             </div>
-
             <!-- Schedule Grid Container -->
             <div id="scheduleContainer">
                 <?php if ($view_class_id > 0 && !empty($view_template) && !empty($class_subgroups) && !empty($template_lessons)): ?>
