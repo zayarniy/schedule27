@@ -78,6 +78,15 @@ $days_of_week = [
     7 => 'Воскресенье'
 ];
 
+// ============================================
+// Текущее время и урок
+// ============================================
+date_default_timezone_set('Europe/Moscow'); // поставьте свой часовой пояс
+
+$now = new DateTime();
+$currentDayOfWeek = (int)$now->format('N'); // 1=Пн ... 7=Вс
+$currentTime = $now->format('H:i:s');
+
 if ($student) {
     $subgroups = $db->fetchAll(
         "SELECT id FROM subgroups WHERE class_id = :class_id",
@@ -165,13 +174,31 @@ if ($student) {
             }
             $grouped_schedule[$day][] = $row;
         }
-
+        
         foreach ($grouped_schedule as $day => &$lessons) {
             usort($lessons, function ($a, $b) {
                 return strcmp($a['start_time'], $b['start_time']);
             });
         }
         unset($lessons);
+
+        // ============================================
+        // Определяем текущий урок
+        // ============================================
+        $currentLessonKey = null; // "day_time" текущего урока, например "1_09:00:00-09:45:00"
+
+        if (!empty($schedule_data)) {
+            foreach ($schedule_data as $lesson) {
+                $day = (int)$lesson['day_of_week'];
+                $start = $lesson['start_time'];
+                $end = $lesson['end_time'];
+
+                if ($day === $currentDayOfWeek && $currentTime >= $start && $currentTime <= $end) {
+                    $currentLessonKey = $day . '_' . $start . '-' . $end;
+                    break;
+                }
+            }
+        }        
 
         // Конфликты (без обеда)
         $conflict_map = [];
@@ -548,6 +575,14 @@ function getStudentFullName($s)
                 -webkit-print-color-adjust: exact;
                 print-color-adjust: exact;
             }
+            .lesson-item.current-lesson {
+    background: #d1f2d1 !important;
+    box-shadow: none !important;
+    animation: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    border-left: 4px solid #198754 !important;
+}
             @page { size: A4 landscape; margin: 10mm; }
         }
 
@@ -558,6 +593,69 @@ function getStudentFullName($s)
             .info-card { padding: 16px; }
             .info-card .student-name { font-size: 1.1rem; }
         }
+        /* Текущий урок — пульсирующая зелёная рамка */
+.lesson-item.current-lesson {
+    background: #d1f2d1;
+    border-left-color: #198754;
+    box-shadow: 0 0 0 2px #198754, 0 0 12px rgba(25, 135, 84, 0.3);
+    animation: pulse-green 2s infinite;
+}
+
+.lesson-item.current-lesson .subject {
+    color: #0f5132;
+}
+
+@keyframes pulse-green {
+    0%, 100% {
+        box-shadow: 0 0 0 2px #198754, 0 0 12px rgba(25, 135, 84, 0.3);
+    }
+    50% {
+        box-shadow: 0 0 0 3px #198754, 0 0 20px rgba(25, 135, 84, 0.5);
+    }
+}
+
+.current-badge {
+    display: inline-block;
+    font-size: .6rem;
+    background: #198754;
+    color: #fff;
+    padding: 1px 6px;
+    border-radius: 10px;
+    margin-left: 4px;
+    vertical-align: middle;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+}
+
+.view-options {
+    background: #fff;
+    border-radius: 16px;
+    padding: 12px 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 12px rgba(0,0,0,.06);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.view-options .form-check-label {
+    font-size: .9rem;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+}
+.view-options .form-check-input {
+    cursor: pointer;
+    width: 2.5rem;
+    height: 1.25rem;
+}
+
+/* Скрытие субботней колонки */
+.schedule-grid table.hide-saturday th.saturday-col,
+.schedule-grid table.hide-saturday td.saturday-col {
+    display: none;
+}
     </style>
 </head>
 <body>
@@ -608,6 +706,16 @@ function getStudentFullName($s)
                 </div>
             </div>
         </form>
+        <!-- НОВЫЙ блок: переключатель субботы -->
+    <div class="view-options no-print">
+        <div class="form-check form-switch mb-0">
+            <input class="form-check-input" type="checkbox" id="showSaturdayToggle" checked>
+            <label class="form-check-label" for="showSaturdayToggle">
+                <i class="bi bi-calendar-week"></i>
+                Показывать субботу
+            </label>
+        </div>
+    </div>
     </div>
 
     <!-- Не найдено -->
@@ -711,17 +819,17 @@ function getStudentFullName($s)
                                 <th style="min-width:90px;width:90px;">
                                     <i class="bi bi-clock"></i> Время
                                 </th>
-                                <?php for ($d = 1; $d <= 6; $d++): ?>
-                                    <?php
-                                    $isWeekend = ($d == 6);
-                                    $cnt = 0;
-                                    if (isset($grouped_schedule[$d])) {
-                                        foreach ($grouped_schedule[$d] as $l) {
-                                            if (($l['lesson_number'] ?? '') !== 'Обед') $cnt++;
+                                    <?php for ($d = 1; $d <= 6; $d++): ?>
+                                        <?php
+                                        $isWeekend = ($d == 6);
+                                        $cnt = 0;
+                                        if (isset($grouped_schedule[$d])) {
+                                            foreach ($grouped_schedule[$d] as $l) {
+                                                if (($l['lesson_number'] ?? '') !== 'Обед') $cnt++;
+                                            }
                                         }
-                                    }
-                                    ?>
-                                    <th class="<?= $isWeekend ? 'weekend' : '' ?>" style="min-width:150px;">
+                                        ?>
+                                        <th class="<?= $isWeekend ? 'weekend saturday-col' : '' ?>" style="min-width:150px;">
                                         <?= $days_of_week[$d] ?>
                                         <?php if (!$isWeekend): ?>
                                             <span class="day-lessons">
@@ -742,44 +850,54 @@ function getStudentFullName($s)
                                             <div class="lesson-num"><?= htmlspecialchars($time_info['lesson_number']) ?></div>
                                         <?php endif; ?>
                                     </td>
-                                    <?php for ($d = 1; $d <= 6; $d++): ?>
-                                        <?php $isWeekend = ($d == 6); ?>
-                                        <td class="<?= $isWeekend ? 'weekend-cell' : '' ?>">
+<?php for ($d = 1; $d <= 6; $d++): ?>
+    <?php $isWeekend = ($d == 6); ?>
+    <td class="<?= $isWeekend ? 'weekend-cell saturday-col' : '' ?>">
                                             <?php if ($isWeekend): ?>
                                                 <div class="weekend-label">—</div>
                                             <?php else: ?>
                                                 <?php
-                                                $found = false;
-                                                $hasConf = hasConflict($d, $time_key, $conflicts);
-                                                $conf = getConflict($d, $time_key, $conflicts);
+                                                    $found = false;
+                                                    $hasConf = hasConflict($d, $time_key, $conflicts);
+                                                    $conf = getConflict($d, $time_key, $conflicts);
 
-                                                if (isset($grouped_schedule[$d])) {
-                                                    foreach ($grouped_schedule[$d] as $lesson) {
-                                                        $ltk = $lesson['start_time'] . '-' . $lesson['end_time'];
-                                                        if ($ltk === $time_key) {
-                                                            $found = true;
-                                                            $isConflict = $hasConf && $conf;
-                                                            $isLunch = ($lesson['lesson_number'] ?? '') === 'Обед';
-                                                            ?>
+                                                    if (isset($grouped_schedule[$d])) {
+                                                        foreach ($grouped_schedule[$d] as $lesson) {
+                                                            $ltk = $lesson['start_time'] . '-' . $lesson['end_time'];
+                                                            if ($ltk === $time_key) {
+                                                                $found = true;
+                                                                $isConflict = $hasConf && $conf;
+                                                                $isLunch = ($lesson['lesson_number'] ?? '') === 'Обед';
+
+                                                                // Проверяем, текущий ли это урок
+                                                                $lessonKey = $d . '_' . $lesson['start_time'] . '-' . $lesson['end_time'];
+                                                                $isCurrent = ($currentLessonKey === $lessonKey);
+                                                                ?>
                                                             <?php if ($isLunch): ?>
-                                                                <div class="lesson-item lunch-item">
-                                                                    <div class="subject">
-                                                                        <i class="bi bi-cup-hot"></i> Обед
-                                                                    </div>
-                                                                    <?php if (!empty($lesson['lesson_description'])): ?>
+                                                                <div class="lesson-item lunch-item <?= $isCurrent ? 'current-lesson' : '' ?>">
+                                                                            <div class="subject">
+                                                                                <i class="bi bi-cup-hot"></i> Обед
+                                                                                <?php if ($isCurrent): ?>
+                                                                                    <span class="current-badge">сейчас</span>
+                                                                                <?php endif; ?>
+                                                                            </div>
+                                                                        <?php if (!empty($lesson['lesson_description'])): ?>
                                                                         <div class="additional-info">
                                                                             <?= htmlspecialchars($lesson['lesson_description']) ?>
                                                                         </div>
                                                                     <?php endif; ?>
                                                                 </div>
                                                             <?php else: ?>
-                                                                <div class="lesson-item <?= $isConflict ? 'conflict' : '' ?>"
+                                                                <div class="lesson-item <?= $isConflict ? 'conflict' : '' ?> <?= $isCurrent ? 'current-lesson' : '' ?>"
                                                                      <?php if ($isConflict): ?>
                                                                         onclick='showConflictModal(<?= json_encode($conf, JSON_HEX_APOS | JSON_HEX_QUOT) ?>)'
                                                                         title="Кликните для просмотра конфликта"
                                                                      <?php endif; ?>>
                                                                     <div class="subject">
                                                                         <?= htmlspecialchars($lesson['subject_name'] ?? '—') ?>
+                                                                        <?php if ($isCurrent): ?>
+                                                                            <span class="current-badge">сейчас</span>
+                                                                        <?php endif; ?>
                                                                         <?php if ($isConflict): ?>
                                                                             <span class="conflict-badge">конфликт</span>
                                                                         <?php endif; ?>
@@ -896,6 +1014,11 @@ function getStudentFullName($s)
             }
 
             const element = document.getElementById('scheduleGrid').cloneNode(true);
+            // Если суббота скрыта — скрываем и в клоне
+const toggle = document.getElementById('showSaturdayToggle');
+if (toggle && !toggle.checked) {
+    element.querySelectorAll('.saturday-col').forEach(el => el.style.display = 'none');
+}
             const wrapper = document.createElement('div');
             wrapper.style.padding = '10px';
             wrapper.style.background = '#fff';
@@ -918,13 +1041,14 @@ function getStudentFullName($s)
             wrapper.appendChild(header);
             wrapper.appendChild(element);
 
-            const options = {
-                margin: [5, 5, 5, 5],
-                filename: fileName + '.pdf',
-                image: { type: 'jpeg', quality: 0.98 },
-                html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
-                jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
-            };
+const options = {
+    margin: [8, 8, 8, 8],  // top, right, bottom, left — увеличили нижний до 12 мм
+    filename: fileName + '.pdf',
+    image: { type: 'jpeg', quality: 0.98 },
+    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+    jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
+    pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.lesson-item', '.time-cell'] }
+};
 
             html2pdf().set(options).from(wrapper).save().then(function () {
                 btn.disabled = false;
@@ -973,7 +1097,26 @@ function getStudentFullName($s)
         document.getElementById('conflictModalBody').innerHTML = html;
         new bootstrap.Modal(document.getElementById('conflictModal')).show();
     };
+// ============ Переключатель субботы ============
+(function initSaturdayToggle() {
+    const toggle = document.getElementById('showSaturdayToggle');
+    const table = document.querySelector('#scheduleGrid table');
+    if (!toggle || !table) return;
 
+    // Читаем сохранённое состояние
+    const saved = localStorage.getItem('schedule_show_saturday');
+    // По умолчанию true (показывать)
+    const showSaturday = saved === null ? true : saved === '1';
+
+    toggle.checked = showSaturday;
+    table.classList.toggle('hide-saturday', !showSaturday);
+
+    toggle.addEventListener('change', function () {
+        const show = this.checked;
+        table.classList.toggle('hide-saturday', !show);
+        localStorage.setItem('schedule_show_saturday', show ? '1' : '0');
+    });
+})();
 })();
 </script>
 </body>

@@ -325,19 +325,19 @@
                 const passwordVal = password.value;
 
                 if (!usernameVal || !passwordVal) {
-                    e.preventDefault();
+                    //e.preventDefault();
                     showError('Пожалуйста, заполните все поля');
                     return;
                 }
 
                 if (usernameVal.length < 3) {
-                    e.preventDefault();
+                    //e.preventDefault();
                     showError('Логин должен содержать минимум 3 символа');
                     return;
                 }
 
                 if (passwordVal.length < 4) {
-                    e.preventDefault();
+                    //e.preventDefault();
                     showError('Пароль должен содержать минимум 4 символа');
                     return;
                 }
@@ -390,13 +390,7 @@
                 errorAlert.classList.add('d-none');
             });
 
-            // Enter key support
-            form.addEventListener('keydown', function(e) {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    form.dispatchEvent(new Event('submit'));
-                }
-            });
+
 
             // Prevent form resubmission on page refresh
             if (window.history && window.history.replaceState) {
