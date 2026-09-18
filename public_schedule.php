@@ -980,6 +980,8 @@ function getStudentFullName($s)
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script>
 (function () {
@@ -996,71 +998,160 @@ function getStudentFullName($s)
     }
 
     // ============ PDF export ============
-    const savePdfBtn = document.getElementById('savePdfBtn');
-    if (savePdfBtn) {
-        savePdfBtn.addEventListener('click', function () {
-            const btn = this;
-            const originalHtml = btn.innerHTML;
+// ============ PDF export — гарантированно одна страница A4 landscape ============
+const savePdfBtn = document.getElementById('savePdfBtn');
+if (savePdfBtn) {
+    savePdfBtn.addEventListener('click', function () {
+        const btn = this;
+        const originalHtml = btn.innerHTML;
 
-            btn.disabled = true;
-            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Генерация...';
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Генерация...';
 
-            const nameEl = document.querySelector('.info-card .student-name');
-            let fileName = 'schedule';
-            if (nameEl) {
-                fileName = nameEl.textContent.trim()
-                    .replace(/[^\p{L}\p{N}\s\-]/gu, '')
-                    .replace(/\s+/g, '_');
+        // === Имя файла ===
+        const nameEl = document.querySelector('.info-card .student-name');
+        let fileName = 'schedule';
+        if (nameEl) {
+            fileName = nameEl.textContent.trim()
+                .replace(/[^\p{L}\p{N}\s\-]/gu, '')
+                .replace(/\s+/g, '_');
+        }
+
+        // === Клон сетки + сжатие ===
+        const sourceGrid = document.getElementById('scheduleGrid');
+        const element = sourceGrid.cloneNode(true);
+
+        // Скрываем субботу, если выключена
+        const satToggle = document.getElementById('showSaturdayToggle');
+        if (satToggle && !satToggle.checked) {
+            element.querySelectorAll('.saturday-col').forEach(el => el.style.display = 'none');
+        }
+
+        // Сжимаем всё, чтобы влезло
+        element.style.fontSize = '8px';
+        element.querySelectorAll('*').forEach(el => {
+            const cs = window.getComputedStyle(el);
+            const fs = parseFloat(cs.fontSize);
+            if (!isNaN(fs) && fs > 7) {
+                el.style.fontSize = Math.max(6, fs * 0.65) + 'px';
+            }
+        });
+        element.querySelectorAll('.lesson-item').forEach(el => {
+            el.style.padding = '2px 4px';
+            el.style.marginBottom = '1px';
+            el.style.lineHeight = '1.15';
+            el.style.animation = 'none';
+        });
+        element.querySelectorAll('td, th').forEach(el => {
+            el.style.padding = '2px 3px';
+            el.style.position = 'static';
+        });
+        element.querySelectorAll('.time-cell').forEach(el => {
+            el.style.padding = '3px';
+            el.style.minWidth = '50px';
+            el.style.width = '50px';
+        });
+        const table = element.querySelector('table');
+        if (table) {
+            table.style.minWidth = '0';
+            table.style.width = '100%';
+            table.style.borderCollapse = 'collapse';
+        }
+
+        // === Обёртка ===
+        const wrapper = document.createElement('div');
+        wrapper.style.background = '#fff';
+        wrapper.style.padding = '0';
+        wrapper.style.width = '1100px'; // фиксированная ширина для рендера
+        wrapper.style.boxSizing = 'border-box';
+
+        // Заголовок
+        const header = document.createElement('div');
+        header.style.marginBottom = '6px';
+        header.style.textAlign = 'center';
+        header.innerHTML = `
+            <h2 style="margin:0;font-family:'Segoe UI',sans-serif;color:#0d6efd;font-size:14px;">
+                Расписание ученика
+            </h2>
+            <p style="margin:3px 0 0;font-family:'Segoe UI',sans-serif;color:#495057;font-size:11px;">
+                ${nameEl ? nameEl.textContent.trim() : ''}
+                ${document.querySelector('.student-class') ? ' — ' + document.querySelector('.student-class').textContent.trim() : ''}
+            </p>
+            <p style="margin:2px 0 0;font-family:'Segoe UI',sans-serif;color:#adb5bd;font-size:9px;">
+                Сформировано: ${new Date().toLocaleString('ru-RU')}
+            </p>
+        `;
+        wrapper.appendChild(header);
+        wrapper.appendChild(element);
+
+        // === Временный контейнер в DOM (html2canvas требует видимый элемент) ===
+        const hiddenContainer = document.createElement('div');
+        hiddenContainer.style.position = 'fixed';
+        hiddenContainer.style.left = '-99999px';
+        hiddenContainer.style.top = '0';
+        hiddenContainer.style.background = '#fff';
+        hiddenContainer.appendChild(wrapper);
+        document.body.appendChild(hiddenContainer);
+
+        // === Рендер в canvas ===
+        html2canvas(wrapper, {
+            scale: 2,
+            useCORS: true,
+            backgroundColor: '#ffffff',
+            logging: false
+        }).then(function (canvas) {
+            document.body.removeChild(hiddenContainer);
+
+            // === Создаём PDF A4 landscape ===
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF({
+                unit: 'mm',
+                format: 'a4',
+                orientation: 'landscape'
+            });
+
+            const pageWidth = pdf.internal.pageSize.getWidth();   // ≈ 297 мм
+            const pageHeight = pdf.internal.pageSize.getHeight(); // ≈ 210 мм
+            const margin = 6;
+            const usableWidth = pageWidth - margin * 2;
+            const usableHeight = pageHeight - margin * 2;
+
+            // Размеры картинки в мм
+            const imgWidth = canvas.width;
+            const imgHeight = canvas.height;
+            const imgRatio = imgWidth / imgHeight;
+
+            // Вписываем в страницу с сохранением пропорций
+            let drawWidth = usableWidth;
+            let drawHeight = drawWidth / imgRatio;
+
+            if (drawHeight > usableHeight) {
+                drawHeight = usableHeight;
+                drawWidth = drawHeight * imgRatio;
             }
 
-            const element = document.getElementById('scheduleGrid').cloneNode(true);
-            // Если суббота скрыта — скрываем и в клоне
-const toggle = document.getElementById('showSaturdayToggle');
-if (toggle && !toggle.checked) {
-    element.querySelectorAll('.saturday-col').forEach(el => el.style.display = 'none');
-}
-            const wrapper = document.createElement('div');
-            wrapper.style.padding = '10px';
-            wrapper.style.background = '#fff';
+            // Центрируем
+            const offsetX = margin + (usableWidth - drawWidth) / 2;
+            const offsetY = margin + (usableHeight - drawHeight) / 2;
 
-            const header = document.createElement('div');
-            header.style.marginBottom = '16px';
-            header.style.textAlign = 'center';
-            header.innerHTML = `
-                <h2 style="margin:0;font-family:'Segoe UI',sans-serif;color:#0d6efd;font-size:20px;">
-                    Расписание ученика
-                </h2>
-                <p style="margin:6px 0 0;font-family:'Segoe UI',sans-serif;color:#495057;font-size:14px;">
-                    ${nameEl ? nameEl.textContent.trim() : ''}
-                    ${document.querySelector('.student-class') ? ' — ' + document.querySelector('.student-class').textContent.trim() : ''}
-                </p>
-                <p style="margin:2px 0 0;font-family:'Segoe UI',sans-serif;color:#adb5bd;font-size:11px;">
-                    Сформировано: ${new Date().toLocaleString('ru-RU')}
-                </p>
-            `;
-            wrapper.appendChild(header);
-            wrapper.appendChild(element);
+            const imgData = canvas.toDataURL('image/jpeg', 0.95);
+            pdf.addImage(imgData, 'JPEG', offsetX, offsetY, drawWidth, drawHeight, undefined, 'FAST');
 
-const options = {
-    margin: [8, 8, 8, 8],  // top, right, bottom, left — увеличили нижний до 12 мм
-    filename: fileName + '.pdf',
-    image: { type: 'jpeg', quality: 0.98 },
-    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
-    jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
-    pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.lesson-item', '.time-cell'] }
-};
+            pdf.save(fileName + '.pdf');
 
-            html2pdf().set(options).from(wrapper).save().then(function () {
-                btn.disabled = false;
-                btn.innerHTML = originalHtml;
-            }).catch(function (err) {
-                console.error(err);
-                btn.disabled = false;
-                btn.innerHTML = originalHtml;
-                alert('Не удалось создать PDF. Попробуйте ещё раз.');
-            });
+            btn.disabled = false;
+            btn.innerHTML = originalHtml;
+        }).catch(function (err) {
+            console.error(err);
+            if (hiddenContainer.parentNode) {
+                document.body.removeChild(hiddenContainer);
+            }
+            btn.disabled = false;
+            btn.innerHTML = originalHtml;
+            alert('Не удалось создать PDF. Попробуйте ещё раз.');
         });
-    }
+    });
+}
 
     // ============ Conflict modal ============
     window.showConflictModal = function (conflictData) {
