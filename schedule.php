@@ -982,6 +982,138 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
             }
         }
 
+        // ============================================
+// Потеряшки — ученики без уроков
+// ============================================
+        elseif ($action === 'find_lost_students') {
+            $class_id = intval($_POST['class_id'] ?? 0);
+            $template_name = trim($_POST['template_name'] ?? '');
+
+            if ($class_id <= 0 || empty($template_name)) {
+                $response['message'] = 'Неверные параметры';
+            } else {
+                // Все ученики класса
+                $allStudents = $db->fetchAll("
+            SELECT s.id, s.last_name, s.first_name, s.patronymic, s.class_number
+            FROM students s
+            WHERE s.class_id = :class_id
+            ORDER BY s.last_name, s.first_name
+        ", ['class_id' => $class_id]);
+
+                // Все подгруппы класса
+                $subgroups = $db->fetchAll("
+            SELECT id FROM subgroups WHERE class_id = :class_id
+        ", ['class_id' => $class_id]);
+                $subgroup_ids = array_column($subgroups, 'id');
+
+                // Все уроки выбранного шаблона для этого класса (по группам)
+                $lesson_rows = [];
+                if (!empty($subgroup_ids)) {
+                    $sub_ph = implode(',', array_fill(0, count($subgroup_ids), '?'));
+
+                    $lesson_rows = $db->fetchAll("
+                SELECT
+                    s.id            AS schedule_id,
+                    s.student_group_id,
+                    s.subgroup_id,
+                    lt.day_of_week,
+                    lt.start_time,
+                    lt.end_time,
+                    lt.lesson_number
+                FROM schedule s
+                JOIN lesson_templates lt ON s.template_id = lt.id
+                JOIN subgroups sg ON s.subgroup_id = sg.id
+                WHERE sg.class_id = ?
+                  AND lt.name = ?
+                  AND s.student_group_id IS NOT NULL
+            ", array_merge([$class_id, $template_name]));
+                }
+
+                // Группы всех учеников класса
+                $memberships = $db->fetchAll("
+            SELECT sgm.student_id, sgm.group_id
+            FROM student_group_members sgm
+            JOIN student_groups g ON sgm.group_id = g.id
+            WHERE g.class_id = :class_id
+        ", ['class_id' => $class_id]);
+
+                $studentGroups = [];
+                foreach ($memberships as $m) {
+                    $studentGroups[$m['student_id']][] = $m['group_id'];
+                }
+
+                // Индексируем уроки по group_id
+                $lessonsByGroup = [];
+                foreach ($lesson_rows as $row) {
+                    $gid = $row['student_group_id'];
+                    if (!isset($lessonsByGroup[$gid])) {
+                        $lessonsByGroup[$gid] = [];
+                    }
+                    $lessonsByGroup[$gid][] = $row;
+                }
+
+                // Для каждого ученика считаем статистику
+                $result = [];
+                $lostStudents = [];
+
+                foreach ($allStudents as $st) {
+                    $groups = $studentGroups[$st['id']] ?? [];
+
+                    // Уникальные уроки ученика (без дублей, если он в нескольких группах на одном уроке)
+                    $lessonKeys = [];   // "day_start_end"
+                    $lessonCount = 0;
+                    $daysSet = [];      // дни недели, в которые у ученика есть уроки
+                    $groupsWithLessons = [];
+
+                    foreach ($groups as $gid) {
+                        if (!isset($lessonsByGroup[$gid]))
+                            continue;
+
+                        $groupsWithLessons[] = $gid;
+                        foreach ($lessonsByGroup[$gid] as $lesson) {
+                            $key = $lesson['day_of_week'] . '_' . $lesson['start_time'] . '-' . $lesson['end_time'];
+                            if (!isset($lessonKeys[$key])) {
+                                $lessonKeys[$key] = true;
+                                $lessonCount++;
+                                $daysSet[(int) $lesson['day_of_week']] = true;
+                            }
+                        }
+                    }
+
+                    $entry = [
+                        'id' => (int) $st['id'],
+                        'name' => trim(($st['last_name'] ?? '') . ' ' . ($st['first_name'] ?? '') . ' ' . ($st['patronymic'] ?? '')),
+                        'class_number' => $st['class_number'],
+                        'groups_count' => count($groups),
+                        'lesson_count' => $lessonCount,
+                        'days_count' => count($daysSet),
+                        'days_list' => array_keys($daysSet),
+                        'is_lost' => $lessonCount === 0,
+                    ];
+
+                    $result[] = $entry;
+                    if ($lessonCount === 0) {
+                        $lostStudents[] = $entry;
+                    }
+                }
+
+                // Сортировка: сначала потеряшки, потом по имени
+                usort($result, function ($a, $b) {
+                    if ($a['is_lost'] !== $b['is_lost'])
+                        return $a['is_lost'] ? -1 : 1;
+                    return strcmp($a['name'], $b['name']);
+                });
+
+                $response['success'] = true;
+                $response['data'] = [
+                    'students' => $result,
+                    'lost_count' => count($lostStudents),
+                    'total_count' => count($allStudents),
+                    'lost_students' => $lostStudents,
+                ];
+            }
+        }
+
         // Получение всех учителей, предметов, кабинетов
         elseif ($action === 'get_reference_data') {
             $teachers = $db->fetchAll("SELECT * FROM teachers ORDER BY last_name, first_name");
@@ -2164,6 +2296,9 @@ function getTeacherFullName($teacher)
                         <button class="btn btn-outline-danger btn-sm" id="checkConflictsBtn">
                             <i class="bi bi-exclamation-triangle"></i> Проверить конфликты
                         </button>
+                        <button class="btn btn-outline-warning btn-sm" id="findLostBtn">
+                            <i class="bi bi-person-x"></i> Потеряшки
+                        </button>
                     </div>
                 </div>
 
@@ -2271,7 +2406,32 @@ function getTeacherFullName($teacher)
             </div>
         </div>
     </div>
-
+    <!-- ============================================ -->
+    <!-- Modal: Потеряшки -->
+    <!-- ============================================ -->
+    <div class="modal fade" id="lostModal" tabindex="-1">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header bg-warning">
+                    <h5 class="modal-title">
+                        <i class="bi bi-person-x"></i> Потеряшки — ученики без уроков
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="lostResult">
+                    <div class="text-center py-4">
+                        <div class="spinner-border text-warning" role="status">
+                            <span class="visually-hidden">Загрузка...</span>
+                        </div>
+                        <p class="mt-2 text-muted">Поиск потеряшек...</p>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
+                </div>
+            </div>
+        </div>
+    </div>
     <!-- ============================================ -->
     <!-- Modal: Создать расписание -->
     <!-- ============================================ -->
@@ -4784,6 +4944,152 @@ function getTeacherFullName($teacher)
                     loadScheduleData(savedClass, savedTemplate);
                 }
             });
+            // ============================================
+            // Потеряшки
+            // ============================================
+            document.getElementById('findLostBtn').addEventListener('click', function () {
+                const modal = new bootstrap.Modal(document.getElementById('lostModal'));
+                modal.show();
+
+                const container = document.getElementById('lostResult');
+                container.innerHTML = `
+        <div class="text-center py-4">
+            <div class="spinner-border text-warning" role="status">
+                <span class="visually-hidden">Загрузка...</span>
+            </div>
+            <p class="mt-2 text-muted">Поиск потеряшек...</p>
+        </div>
+    `;
+
+                const classId = localStorage.getItem('schedule2_class_id');
+                const templateName = localStorage.getItem('schedule2_template');
+
+                if (!classId || !templateName) {
+                    container.innerHTML = `
+            <div class="alert alert-warning mb-0">
+                <i class="bi bi-exclamation-triangle"></i>
+                Сначала загрузите расписание (выберите класс и шаблон)
+            </div>
+        `;
+                    return;
+                }
+
+                const formData = new FormData();
+                formData.append('action', 'find_lost_students');
+                formData.append('class_id', classId);
+                formData.append('template_name', templateName);
+
+                ajaxRequest(formData, function (result) {
+                    if (result.success && result.data) {
+                        renderLostStudents(result.data);
+                    } else {
+                        container.innerHTML = `
+                <div class="alert alert-danger mb-0">
+                    <i class="bi bi-exclamation-triangle"></i>
+                    ${result.message || 'Ошибка поиска'}
+                </div>
+            `;
+                    }
+                });
+            });
+
+            function renderLostStudents(data) {
+                const container = document.getElementById('lostResult');
+                const students = data.students || [];
+                const lostCount = data.lost_count || 0;
+                const totalCount = data.total_count || 0;
+
+                let html = '';
+
+                // Сводка
+                if (lostCount === 0) {
+                    html += `
+            <div class="alert alert-success mb-3">
+                <i class="bi bi-check-circle"></i>
+                <strong>Все ученики распределены.</strong>
+                Потеряшек не найдено (${totalCount} учеников).
+            </div>
+        `;
+                } else {
+                    html += `
+            <div class="alert alert-warning mb-3">
+                <i class="bi bi-exclamation-triangle"></i>
+                Найдено <strong>${lostCount}</strong>
+                ${pluralize(lostCount, ['потеряшка', 'потеряшки', 'потеряшек'])}
+                из ${totalCount} учеников. У них <strong>нет ни одного урока</strong> в этом расписании.
+            </div>
+        `;
+                }
+
+                // Таблица
+                html += `
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 50px;">#</th>
+                        <th>ФИО</th>
+                        <th style="width: 100px;">Класс</th>
+                        <th style="width: 120px;">Групп</th>
+                        <th style="width: 120px;">Уроков</th>
+                        <th style="width: 140px;">Дней в неделю</th>
+                    </tr>
+                </thead>
+                <tbody>
+    `;
+
+                students.forEach(function (st, idx) {
+                    const rowClass = st.is_lost ? 'table-warning' : '';
+                    const lostBadge = st.is_lost
+                        ? '<span class="badge bg-danger ms-2">потеряшка</span>'
+                        : '';
+
+                    const daysText = st.days_count > 0
+                        ? st.days_count + ' ' + pluralize(st.days_count, ['день', 'дня', 'дней'])
+                        : '—';
+
+                    html += `
+            <tr class="${rowClass}">
+                <td>${idx + 1}</td>
+                <td>
+                    <i class="bi bi-person"></i>
+                    ${escapeHtml(st.name)}
+                    ${lostBadge}
+                </td>
+                <td>${escapeHtml(st.class_number)} кл.</td>
+                <td>
+                    ${st.groups_count > 0
+                            ? `<span class="badge bg-info text-dark">${st.groups_count}</span>`
+                            : '<span class="text-muted small">нет</span>'}
+                </td>
+                <td>
+                    ${st.lesson_count > 0
+                            ? `<span class="badge bg-success">${st.lesson_count}</span>`
+                            : '<span class="badge bg-danger">0</span>'}
+                </td>
+                <td>
+                    ${st.days_count > 0
+                            ? `<span class="badge bg-primary">${daysText}</span>`
+                            : '<span class="text-muted small">—</span>'}
+                </td>
+            </tr>
+        `;
+                });
+
+                html += `
+                </tbody>
+            </table>
+        </div>
+    `;
+
+                container.innerHTML = html;
+            }
+
+            // Вспомогательная функция для склонений
+            function pluralize(n, forms) {
+                const cases = [2, 0, 1, 1, 1, 2];
+                return forms[(n % 100 > 4 && n % 100 < 20) ? 2 : cases[Math.min(n % 10, 5)]];
+            }
 
         })();
     </script>
