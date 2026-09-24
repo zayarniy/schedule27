@@ -641,7 +641,8 @@ function getFullDayName($day) {
             <a href="subjects.php" class="nav-link"><i class="bi bi-book"></i> Предметы</a>
             <a href="lesson_templates.php" class="nav-link"><i class="bi bi-book"></i> Уроки</a>
             <hr class="mx-3">
-            <a href="view_schedule.php" class="nav-link"><i class="bi bi-eye"></i> Просмотр расписания</a>
+            <a href="public_schedule.php" class="nav-link"><i class="bi bi-eye"></i>Расписания учеников</a>
+            <a href="teachers_schedule.php" class="nav-link"><i class="bi bi-eye"></i>Расписания учителей</a>
             <a href="reports.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Отчёты</a>
             <a href="backup.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Резервные копии</a>
         </nav>
