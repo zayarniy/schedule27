@@ -3307,7 +3307,11 @@ function getTeacherFullName($teacher)
             }
 
             function getGroupData(groupId) {
-                return state.groupsCache[groupId] || null;
+                const g = state.groupsCache[groupId];
+                if (!g) return null;
+                // Если students не загружены (undefined или null) — считаем, что данных нет
+                if (g.students === undefined || g.students === null) return null;
+                return g;
             }
 
             function getGroupTooltipData(groupId) {
@@ -4147,39 +4151,60 @@ function getTeacherFullName($teacher)
                 const groupsModal = bootstrap.Modal.getInstance(document.getElementById('groupsModal'));
                 if (groupsModal) groupsModal.hide();
 
+                // Сброс формы создания группы
+                document.getElementById('newGroupName').value = '';
+                const container = document.getElementById('newGroupStudentsList');
+                if (container) {
+                    container.innerHTML = '<p class="text-muted small">Выберите класс для загрузки учеников</p>';
+                    container.dataset.loadedClassId = '';
+                }
+
                 const classId = document.getElementById('groupsClassFilter').value;
                 if (classId && classId !== '0') {
                     document.getElementById('newGroupClass').value = classId;
+                    document.getElementById('newGroupFilterClass').value = classId;
+                    loadStudentsForGroup(classId, true); // forceReload = true при первом открытии
                 }
 
                 const modal = new bootstrap.Modal(document.getElementById('createGroupModal'));
                 modal.show();
-
-                loadStudentsForGroup(classId);
             });
 
             document.getElementById('newGroupClass').addEventListener('change', function () {
                 const classId = this.value;
                 if (classId && classId !== '0') {
-                    loadStudentsForGroup(classId);
+                    // Пользователь сменил класс — здесь перезагрузка ОПРАВДАНА
                     document.getElementById('newGroupFilterClass').value = classId;
+                    loadStudentsForGroup(classId, true);
                 }
             });
 
             document.getElementById('newGroupFilterClass').addEventListener('change', function () {
                 const classId = this.value;
                 if (classId && classId !== '0') {
-                    loadStudentsForGroup(classId);
+                    loadStudentsForGroup(classId, true);
                 }
             });
 
-            function loadStudentsForGroup(classId) {
+            function loadStudentsForGroup(classId, forceReload) {
                 const container = document.getElementById('newGroupStudentsList');
+                if (!container) return;
 
                 if (!classId || classId === '0') {
                     container.innerHTML = '<p class="text-muted small">Выберите класс для загрузки учеников</p>';
+                    container.dataset.loadedClassId = '';
                     return;
                 }
+
+                // Если список уже загружен для этого класса — не перезагружаем,
+                // чтобы не терять отметки пользователя
+                if (!forceReload && container.dataset.loadedClassId === String(classId)) {
+                    console.log('[loadStudentsForGroup] уже загружен для класса', classId, '— пропускаем');
+                    return;
+                }
+
+                console.log('[loadStudentsForGroup] загружаем учеников для класса', classId);
+                container.innerHTML = '<p class="text-muted small">Загрузка...</p>';
 
                 const formData = new FormData();
                 formData.append('action', 'get_students_for_group');
@@ -4189,21 +4214,24 @@ function getTeacherFullName($teacher)
                     if (result.success && result.data) {
                         if (result.data.length === 0) {
                             container.innerHTML = '<p class="text-muted small">Нет учеников в этом классе</p>';
+                            container.dataset.loadedClassId = String(classId);
                             return;
                         }
                         let html = '';
                         result.data.forEach(function (student) {
                             html += `
-                                <div class="form-check">
-                                    <input class="form-check-input student-checkbox" type="checkbox" value="${student.id}" id="student_${student.id}">
-                                    <label class="form-check-label" for="student_${student.id}">
-                                        ${student.last_name} ${student.first_name} ${student.patronymic || ''}
-                                        <span class="badge bg-secondary">${student.class_number} кл.</span>
-                                    </label>
-                                </div>
-                            `;
+                    <div class="form-check">
+                        <input class="form-check-input student-checkbox" type="checkbox" value="${student.id}" id="student_${student.id}">
+                        <label class="form-check-label" for="student_${student.id}">
+                            ${student.last_name} ${student.first_name} ${student.patronymic || ''}
+                            <span class="badge bg-secondary">${student.class_number} кл.</span>
+                        </label>
+                    </div>
+                `;
                         });
                         container.innerHTML = html;
+                        container.dataset.loadedClassId = String(classId);
+                        console.log('[loadStudentsForGroup] загружено', result.data.length, 'учеников');
                     }
                 });
             }
@@ -4222,15 +4250,26 @@ function getTeacherFullName($teacher)
                     return;
                 }
 
+                // Берём чекбоксы — важно: ищем и в контейнере, и по всему документу (на случай если список в модалке)
+                const checkboxes = document.querySelectorAll('#newGroupStudentsList .student-checkbox');
+                console.log('[create_group] всего чекбоксов:', checkboxes.length);
+
                 const selected = [];
-                document.querySelectorAll('#newGroupStudentsList .student-checkbox:checked').forEach(function (cb) {
-                    selected.push(cb.value);
+                checkboxes.forEach(function (cb) {
+                    if (cb.checked) selected.push(cb.value);
                 });
+                console.log('[create_group] выбрано:', selected);
 
                 if (selected.length === 0) {
-                    showToast('Выберите хотя бы одного ученика', 'warning');
+                    showToast('Выберите хотя бы одного ученика (отметьте галочками)', 'warning');
                     return;
                 }
+
+                // Блокируем кнопку от повторных кликов
+                const btn = this;
+                const originalText = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Создание...';
 
                 const formData = new FormData();
                 formData.append('action', 'create_group');
@@ -4239,29 +4278,37 @@ function getTeacherFullName($teacher)
                 formData.append('students', JSON.stringify(selected));
 
                 ajaxRequest(formData, function (result) {
+                    // Возвращаем кнопку в исходное состояние
+                    btn.disabled = false;
+                    btn.innerHTML = originalText;
+
                     if (result.success) {
+                        // Кэш
+
                         if (result.data) {
+                            // Не кэшируем группу с пустым students — иначе при первом открытии
+                            // покажется пустой список. Пусть подгрузится с сервера при клике.
                             state.groupsCache[result.data.id] = {
                                 id: result.data.id,
                                 name: result.data.name,
                                 class_id: result.data.class_id,
                                 student_count: result.data.student_count || 0,
-                                students: []
+                                students: null   // null = "не загружено, нужно запросить"
                             };
                             localStorage.setItem('schedule2_groups_cache', JSON.stringify({
                                 timestamp: Date.now(),
                                 groups: state.groupsCache
                             }));
                         }
-
+                        // Очистка формы
                         document.getElementById('newGroupName').value = '';
-                        document.querySelectorAll('#newGroupStudentsList .student-checkbox:checked').forEach(function (cb) {
-                            cb.checked = false;
-                        });
+                        checkboxes.forEach(function (cb) { cb.checked = false; });
 
+                        // Закрыть модалку создания
                         const modal = bootstrap.Modal.getInstance(document.getElementById('createGroupModal'));
                         if (modal) modal.hide();
 
+                        // Обновить панели
                         const filterClass = document.getElementById('groupClassFilter').value;
                         if (filterClass && filterClass !== '0') {
                             loadGroupsForPanel(filterClass);
@@ -4271,8 +4318,11 @@ function getTeacherFullName($teacher)
                             loadGroupsForManager(groupsClass);
                         }
 
+                        // Открыть обратно "Управление группами"
                         const groupsModal = new bootstrap.Modal(document.getElementById('groupsModal'));
                         groupsModal.show();
+
+                        showToast('Группа создана: ' + result.data.name + ' (' + selected.length + ' уч.)', 'success');
                     }
                 });
             });
@@ -4414,6 +4464,56 @@ function getTeacherFullName($teacher)
                     }
                 });
             });
+
+            // ============ Удаление группы ============
+            window.deleteGroup = function (groupId) {
+                if (!groupId) {
+                    showToast('Неверный ID группы', 'danger');
+                    return;
+                }
+
+                const groupData = state.groupsCache[groupId];
+                const groupName = groupData ? groupData.name : ('#' + groupId);
+
+                if (!confirm('Удалить группу "' + groupName + '" полностью?\n\nЭто действие нельзя отменить.')) {
+                    return;
+                }
+
+                const formData = new FormData();
+                formData.append('action', 'delete_group');
+                formData.append('group_id', groupId);
+
+                ajaxRequest(formData, function (result) {
+                    if (result.success) {
+                        // Убираем из кэша
+                        delete state.groupsCache[groupId];
+                        localStorage.setItem('schedule2_groups_cache', JSON.stringify({
+                            timestamp: Date.now(),
+                            groups: state.groupsCache
+                        }));
+
+                        // Обновляем панели
+                        const gmClassId = document.getElementById('groupsClassFilter').value;
+                        if (gmClassId && gmClassId !== '0') {
+                            loadGroupsForManager(gmClassId);
+                        }
+
+                        const panelClass = document.getElementById('groupClassFilter').value;
+                        if (panelClass && panelClass !== '0') {
+                            loadGroupsForPanel(panelClass);
+                        }
+
+                        // Скрываем панель участников, если она показывала эту группу
+                        const membersPanel = document.getElementById('groupMembersPanel');
+                        if (membersPanel) membersPanel.style.display = 'none';
+
+                        // Обновляем бейджи групп в расписании
+                        updateAllGroupDisplays();
+
+                        showToast('Группа "' + groupName + '" удалена', 'success');
+                    }
+                });
+            };
 
             // ============ Удаление группы с ячейки ============
             window.removeGroupFromCell = function (scheduleId) {
