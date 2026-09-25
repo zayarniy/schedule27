@@ -2426,6 +2426,9 @@ function getTeacherFullName($teacher)
                                     <?php endforeach; ?>
                                 </select>
                             </div>
+                            <button class="btn btn-sm btn-outline-success" id="openCreateGroupBtn">
+                                <i class="bi bi-plus-circle"></i> Добавить группу
+                            </button>
                             <button class="btn btn-sm btn-outline-primary" id="openGroupsModalBtn">
                                 <i class="bi bi-people"></i> Управление группами
                             </button>
@@ -3949,7 +3952,33 @@ function getTeacherFullName($teacher)
                     document.getElementById('groupList').innerHTML = '<div class="no-groups">Выберите класс</div>';
                 }
             });
+            // ============ Кнопка "Добавить группу" в панели ============
+            document.getElementById('openCreateGroupBtn').addEventListener('click', function () {
+                // Сброс формы создания
+                document.getElementById('newGroupName').value = '';
 
+                const container = document.getElementById('newGroupStudentsList');
+                if (container) {
+                    container.innerHTML = '<p class="text-muted small">Выберите класс для загрузки учеников</p>';
+                    container.dataset.loadedClassId = '';
+                }
+
+                // Если в фильтре панели выбран класс — сразу его подставим
+                const panelClassId = document.getElementById('groupClassFilter').value;
+                if (panelClassId && panelClassId !== '0') {
+                    document.getElementById('newGroupClass').value = panelClassId;
+                    document.getElementById('newGroupFilterClass').value = panelClassId;
+                    loadStudentsForGroup(panelClassId, true);
+                } else {
+                    document.getElementById('newGroupClass').value = '';
+                    document.getElementById('newGroupFilterClass').value = '0';
+                }
+
+                // Открываем модалку создания группы
+                const modal = new bootstrap.Modal(document.getElementById('createGroupModal'));
+                modal.show();
+            });
+            
             // ============ Groups Modal ============
             document.getElementById('openGroupsModalBtn').addEventListener('click', function () {
                 const modal = new bootstrap.Modal(document.getElementById('groupsModal'));
