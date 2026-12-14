@@ -1,0 +1,2 @@
+# logs/.htaccess — запрет прямого доступа
+Require all denied

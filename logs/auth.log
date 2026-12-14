@@ -6,3 +6,145 @@
 [2026-09-25 16:44:51] [::1] Пароль верный, авторизация {"user_id":1,"role":"admin"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36
 [2026-09-25 16:44:51] [::1] last_login обновлён | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36
 [2026-09-25 16:44:51] [::1] Редирект на dashboard | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36
+[2026-11-27 09:19:34] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 09:19:34] [::1] POST получен, начинаем обработку {"username":"admin","content_length":"30"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 09:19:34] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 09:20:20] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 09:20:20] [::1] POST получен, начинаем обработку {"username":"admin","content_length":"30"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 09:20:20] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 09:20:53] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 09:20:53] [::1] POST получен, начинаем обработку {"username":"admin","content_length":"30"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 09:20:53] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 09:20:53] [::1] БД подключена, ищем пользователя | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 09:20:53] [::1] Пользователь найден, проверяем пароль {"username":"admin","user_id":1,"hash_present":true} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 09:20:53] [::1] Пароль верный, авторизация {"user_id":1,"role":"admin"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 09:20:53] [::1] last_login обновлён | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 09:20:53] [::1] Редирект на dashboard | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:26:57] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:26:57] [::1] POST получен, начинаем обработку {"username":"aabondar","content_length":"33"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:26:57] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:26:57] [::1] БД подключена, ищем пользователя | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:26:57] [::1] Пользователь найден, проверяем пароль {"username":"aabondar","user_id":3,"hash_present":true} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:26:57] [::1] Пароль верный, авторизация {"user_id":3,"role":"tutor"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:26:57] [::1] last_login обновлён | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:26:57] [::1] Редирект на dashboard | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:29:28] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:29:28] [::1] POST получен, начинаем обработку {"username":"aabondar","content_length":"33"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:29:28] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:29:28] [::1] БД подключена, ищем пользователя | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:29:28] [::1] Пользователь найден, проверяем пароль {"username":"aabondar","user_id":3,"hash_present":true} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:29:28] [::1] Пароль верный, авторизация {"user_id":3,"role":"tutor"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:29:28] [::1] last_login обновлён | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:29:28] [::1] Редирект на dashboard | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:35:01] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:35:01] [::1] POST получен, начинаем обработку {"username":"admin","content_length":"30"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:35:01] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:35:01] [::1] БД подключена, ищем пользователя | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:35:01] [::1] Пользователь найден, проверяем пароль {"username":"admin","user_id":1,"hash_present":true} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:35:01] [::1] Пароль верный, авторизация {"user_id":1,"role":"admin"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:35:01] [::1] last_login обновлён | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:35:01] [::1] Редирект на dashboard | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:35:49] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:35:49] [::1] POST получен, начинаем обработку {"username":"teacher_test","content_length":"37"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:35:49] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:35:49] [::1] БД подключена, ищем пользователя | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:35:49] [::1] Пользователь найден, проверяем пароль {"username":"teacher_test","user_id":4,"hash_present":true} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:35:49] [::1] Пароль верный, авторизация {"user_id":4,"role":"teacher"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:35:49] [::1] last_login обновлён | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:35:49] [::1] Редирект на dashboard | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:37:15] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:37:15] [::1] POST получен, начинаем обработку {"username":"admin","content_length":"30"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:37:15] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:37:15] [::1] БД подключена, ищем пользователя | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:37:15] [::1] Пользователь найден, проверяем пароль {"username":"admin","user_id":1,"hash_present":true} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:37:15] [::1] Пароль верный, авторизация {"user_id":1,"role":"admin"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:37:15] [::1] last_login обновлён | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:37:15] [::1] Редирект на dashboard | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:37:55] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:37:55] [::1] POST получен, начинаем обработку {"username":"student_test","content_length":"37"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:37:55] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:37:55] [::1] БД подключена, ищем пользователя | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:37:55] [::1] Пользователь найден, проверяем пароль {"username":"student_test","user_id":5,"hash_present":true} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:37:55] [::1] Пароль верный, авторизация {"user_id":5,"role":"student"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:37:55] [::1] last_login обновлён | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:37:55] [::1] Редирект на dashboard | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:44:27] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:44:27] [::1] POST получен, начинаем обработку {"username":"admin","content_length":"30"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:44:27] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:44:27] [::1] БД подключена, ищем пользователя | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:44:27] [::1] Пользователь найден, проверяем пароль {"username":"admin","user_id":1,"hash_present":true} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:44:27] [::1] Пароль верный, авторизация {"user_id":1,"role":"admin"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:44:27] [::1] last_login обновлён | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:44:27] [::1] Редирект на dashboard | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:44:43] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:44:43] [::1] POST получен, начинаем обработку {"username":"aabondar","content_length":"33"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:44:43] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:44:43] [::1] БД подключена, ищем пользователя | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:44:43] [::1] Пользователь найден, проверяем пароль {"username":"aabondar","user_id":3,"hash_present":true} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:44:43] [::1] Пароль верный, авторизация {"user_id":3,"role":"tutor"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:44:43] [::1] last_login обновлён | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 10:44:43] [::1] Редирект на dashboard | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:18:41] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:18:41] [::1] POST получен, начинаем обработку {"username":"admin","content_length":"30"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:18:41] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:18:41] [::1] БД подключена, ищем пользователя | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:18:41] [::1] Пользователь найден, проверяем пароль {"username":"admin","user_id":1,"hash_present":true} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:18:41] [::1] Пароль верный, авторизация {"user_id":1,"role":"admin"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:18:41] [::1] last_login обновлён | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:18:41] [::1] Редирект на dashboard | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:32:48] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:32:48] [::1] POST получен, начинаем обработку {"username":"aabondar","content_length":"33"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:32:48] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:32:48] [::1] БД подключена, ищем пользователя | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:32:48] [::1] Пользователь найден, проверяем пароль {"username":"aabondar","user_id":3,"hash_present":true} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:32:48] [::1] Пароль верный, авторизация {"user_id":3,"role":"tutor"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:32:48] [::1] last_login обновлён | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:32:48] [::1] Редирект на dashboard | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:42:48] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:42:48] [::1] POST получен, начинаем обработку {"username":"admin","content_length":"30"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:42:48] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:42:48] [::1] БД подключена, ищем пользователя | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:42:48] [::1] Пользователь найден, проверяем пароль {"username":"admin","user_id":1,"hash_present":true} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:42:48] [::1] Пароль верный, авторизация {"user_id":1,"role":"admin"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:42:48] [::1] last_login обновлён | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:42:48] [::1] Редирект на dashboard | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:51:39] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:51:39] [::1] POST получен, начинаем обработку {"username":"aabondar","content_length":"33"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:51:39] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:51:39] [::1] БД подключена, ищем пользователя | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:51:39] [::1] Пользователь найден, проверяем пароль {"username":"aabondar","user_id":3,"hash_present":true} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:51:39] [::1] Пароль верный, авторизация {"user_id":3,"role":"tutor"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:51:39] [::1] last_login обновлён | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-11-27 17:51:39] [::1] Редирект на dashboard | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 12:40:19] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 12:40:19] [::1] POST получен, начинаем обработку {"username":"admin","content_length":"30"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 12:40:19] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 12:40:19] [::1] БД подключена, ищем пользователя | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 12:40:20] [::1] Пользователь найден, проверяем пароль {"username":"admin","user_id":1,"hash_present":true} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 12:40:20] [::1] Пароль верный, авторизация {"user_id":1,"role":"admin"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 12:40:20] [::1] last_login обновлён | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 12:40:20] [::1] Редирект на dashboard | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 12:43:13] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 12:43:13] [::1] POST получен, начинаем обработку {"username":"admin","content_length":"30"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 12:43:13] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 12:43:13] [::1] БД подключена, ищем пользователя | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 12:43:13] [::1] Пользователь найден, проверяем пароль {"username":"admin","user_id":1,"hash_present":true} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 12:43:13] [::1] Пароль верный, авторизация {"user_id":1,"role":"admin"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 12:43:13] [::1] last_login обновлён | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 12:43:13] [::1] Редирект на dashboard | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 15:31:06] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 15:31:06] [::1] POST получен, начинаем обработку {"username":"admin","content_length":"30"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 15:31:06] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 15:31:06] [::1] БД подключена, ищем пользователя | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 15:31:06] [::1] Пользователь найден, проверяем пароль {"username":"admin","user_id":1,"hash_present":true} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 15:31:06] [::1] Пароль верный, авторизация {"user_id":1,"role":"admin"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 15:31:06] [::1] last_login обновлён | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-07 15:31:06] [::1] Редирект на dashboard | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-13 02:55:57] [::1] === login.php START === | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-13 02:55:57] [::1] POST получен, начинаем обработку {"username":"admin","content_length":"30"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-13 02:55:57] [::1] Подключение к БД... | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-13 02:55:57] [::1] БД подключена, ищем пользователя | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-13 02:55:57] [::1] Пользователь найден, проверяем пароль {"username":"admin","user_id":1,"hash_present":true} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-13 02:55:57] [::1] Пароль верный, авторизация {"user_id":1,"role":"admin"} | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-13 02:55:57] [::1] last_login обновлён | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36
+[2026-12-13 02:55:57] [::1] Редирект на dashboard | UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36

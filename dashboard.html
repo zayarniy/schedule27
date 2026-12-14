@@ -259,14 +259,17 @@
             </div>
 
             <div class="user-info">
-                <span class="session-timer d-none d-sm-inline" id="sessionTimer">
-                    <i class="bi bi-clock"></i> 60:00
-                </span>
-                <div class="user-avatar" id="userAvatar">А</div>
-                <div class="d-none d-md-block">
-                    <div class="user-name" id="userName">Администратор</div>
-                    <div class="user-role" id="userRole">admin</div>
-                </div>
+                <a href="profile.php" class="d-flex align-items-center gap-2 text-decoration-none text-reset"
+                    title="Профиль">
+                    <span class="session-timer d-none d-sm-inline" id="sessionTimer">
+                        <i class="bi bi-clock"></i> 60:00
+                    </span>
+                    <div class="user-avatar" id="userAvatar">А</div>
+                    <div class="d-none d-md-block">
+                        <div class="user-name" id="userName">Администратор</div>
+                        <div class="user-role" id="userRole">admin</div>
+                    </div>
+                </a>
                 <a href="logout.php" class="btn btn-outline-danger btn-sm" title="Выйти">
                     <i class="bi bi-box-arrow-right"></i>
                     <span class="d-none d-sm-inline">Выйти</span>
@@ -280,22 +283,34 @@
 
     <!-- Sidebar -->
     <div class="sidebar" id="sidebar">
-        <nav class="nav flex-column">
-            <a href="dashboard.html" class="nav-link active"><i class="bi bi-house"></i> Главная</a>
-            <a href="teachers.php" class="nav-link"><i class="bi bi-person-badge"></i> Учителя</a>
-            <a href="students.php" class="nav-link"><i class="bi bi-person-rolodex"></i> Ученики</a>
-            <a href="classes.php" class="nav-link"><i class="bi bi-building"></i> Классы</a>
-            <a href="subgroups.php" class="nav-link"><i class="bi bi-layers"></i> Подгруппы</a>
-            <a href="schedule.php" class="nav-link"><i class="bi bi-table"></i> Расписание</a>
-            <a href="groups.php" class="nav-link"><i class="bi bi-table"></i> Группы</a>
-            <a href="rooms.php" class="nav-link"><i class="bi bi-door-closed"></i> Кабинеты</a>
-            <a href="subjects.php" class="nav-link"><i class="bi bi-book"></i> Предметы</a>
-            <a href="lesson_templates.php" class="nav-link"><i class="bi bi-book"></i> Уроки</a>
+        <nav class="nav flex-column" id="sidebarNav">
+            <a href="dashboard.html" class="nav-link active" data-page="dashboard.html"><i class="bi bi-house"></i>
+                Главная</a>
+            <a href="teachers.php" class="nav-link" data-page="teachers.php"><i class="bi bi-person-badge"></i>
+                Учителя</a>
+            <a href="students.php" class="nav-link" data-page="students.php"><i class="bi bi-person-rolodex"></i>
+                Ученики</a>
+            <a href="classes.php" class="nav-link" data-page="classes.php"><i class="bi bi-building"></i> Классы</a>
+            <a href="subgroups.php" class="nav-link" data-page="subgroups.php"><i class="bi bi-layers"></i>
+                Подгруппы</a>
+            <a href="schedule.php" class="nav-link" data-page="schedule.php"><i class="bi bi-table"></i> Расписание</a>
+            <a href="groups.php" class="nav-link" data-page="groups.php"><i class="bi bi-table"></i> Группы</a>
+            <a href="rooms.php" class="nav-link" data-page="rooms.php"><i class="bi bi-door-closed"></i> Кабинеты</a>
+            <a href="subjects.php" class="nav-link" data-page="subjects.php"><i class="bi bi-book"></i> Предметы</a>
+            <a href="lesson_templates.php" class="nav-link" data-page="lesson_templates.php"><i class="bi bi-book"></i>
+                Уроки</a>
             <hr class="mx-3">
-            <a href="public_schedule.php" class="nav-link"><i class="bi bi-eye"></i>Расписания учеников</a>
-            <a href="teachers_schedule.php" class="nav-link"><i class="bi bi-eye"></i>Расписания учителей</a>
-            <a href="reports.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Отчёты</a>
-            <a href="backup.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Резервные копии</a>
+            <a href="public_schedule.php" class="nav-link" data-page="public_schedule.php"><i class="bi bi-eye"></i>
+                Расписания учеников</a>
+            <a href="teachers_schedule.php" class="nav-link" data-page="teachers_schedule.php"><i class="bi bi-eye"></i>
+                Расписания учителей</a>
+            <a href="reports.php" class="nav-link" data-page="reports.php"><i class="bi bi-file-earmark-text"></i>
+                Отчёты</a>
+            <a href="backup.php" class="nav-link" data-page="backup.php"><i class="bi bi-file-earmark-text"></i>
+                Резервные копии</a>
+            <hr class="mx-3">
+            <a href="admin.php" class="nav-link" data-page="admin.php"><i class="bi bi-shield-lock"></i>
+                Администрирование</a>
         </nav>
 
 
@@ -411,56 +426,33 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="nav.js"></script>
     <script>
         (function () {
             'use strict';
 
-            // ============ Navigation ============
-            const sidebar = document.getElementById('sidebar');
-            const overlay = document.getElementById('sidebarOverlay');
-            const menuToggle = document.getElementById('menuToggle');
 
-            function toggleMenu() {
-                sidebar.classList.toggle('show');
-                overlay.classList.toggle('show');
-            }
-
-            function closeMenu() {
-                sidebar.classList.remove('show');
-                overlay.classList.remove('show');
-            }
-
-            if (menuToggle) {
-                menuToggle.addEventListener('click', toggleMenu);
-            }
-            if (overlay) {
-                overlay.addEventListener('click', closeMenu);
-            }
 
             document.querySelectorAll('.sidebar .nav-link').forEach(function (link) {
                 link.addEventListener('click', function () {
-                    if (window.innerWidth < 768) {
-                        closeMenu();
-                    }
+                    if (window.innerWidth < 768) closeMenu();
                 });
             });
-
             window.addEventListener('resize', function () {
-                if (window.innerWidth >= 768) {
-                    closeMenu();
-                }
+                if (window.innerWidth >= 768) closeMenu();
             });
 
+
             // ============ Session Check ============
-            let sessionTimer;
-            let timeLeft = 3600; // 60 minutes in seconds
+            let sessionTimer = null;
+            let timeLeft = 3600; // 60 минут в секундах
 
             function checkSession() {
-                fetch('check_session.php')
+                return fetch('check_session.php', { cache: 'no-store' })
                     .then(function (response) { return response.json(); })
                     .then(function (data) {
                         if (!data.authenticated) {
-                            // Session expired or not authenticated
                             if (data.expired) {
                                 alert('Ваша сессия истекла. Пожалуйста, войдите заново.');
                             }
@@ -468,7 +460,7 @@
                             return;
                         }
 
-                        // Update user info
+                        // Инфо о пользователе
                         if (data.full_name) {
                             const nameParts = data.full_name.trim().split(' ');
                             document.getElementById('userName').textContent = data.full_name;
@@ -477,9 +469,10 @@
                             document.getElementById('welcomeMessage').textContent = 'Добро пожаловать, ' + data.full_name + '!';
                             document.getElementById('userInfo').textContent = 'Роль: ' + data.role + ' | ID: ' + data.user_id;
                         }
+
+
                     })
                     .catch(function () {
-                        // If we can't check session, assume it's expired
                         window.location.href = 'index.html';
                     });
             }
@@ -490,26 +483,22 @@
                 const seconds = timeLeft % 60;
                 const display = String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
 
-                document.getElementById('sessionTimer').textContent = '⏱ ' + display;
-                document.getElementById('sessionTimeLeft').textContent = display;
+                const timerEl = document.getElementById('sessionTimer');
+                const leftEl = document.getElementById('sessionTimeLeft');
+                if (timerEl) timerEl.textContent = '⏱ ' + display;
+                if (leftEl) leftEl.textContent = display;
 
                 if (timeLeft <= 0) {
                     clearInterval(sessionTimer);
                     window.location.href = 'logout.php';
                     return;
                 }
-
-                // Warning when 5 minutes left
-                if (timeLeft === 300) {
-                    // Отображаем предупреждение
-                }
-
                 timeLeft--;
             }
 
             // ============ Load Statistics ============
             function loadStats() {
-                fetch('api/stats.php')
+                fetch('api/stats.php', { cache: 'no-store' })
                     .then(function (response) { return response.json(); })
                     .then(function (data) {
                         document.getElementById('statTeachers').textContent = data.teachers || 0;
@@ -518,7 +507,6 @@
                         document.getElementById('statSchedule').textContent = data.schedule || 0;
                     })
                     .catch(function () {
-                        // Use fallback values if API not ready
                         document.getElementById('statTeachers').textContent = '?';
                         document.getElementById('statStudents').textContent = '?';
                         document.getElementById('statClasses').textContent = '?';
@@ -530,45 +518,33 @@
             function updateClock() {
                 const now = new Date();
                 const options = {
-                    day: '2-digit',
-                    month: '2-digit',
-                    year: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit'
+                    day: '2-digit', month: '2-digit', year: 'numeric',
+                    hour: '2-digit', minute: '2-digit'
                 };
-                document.getElementById('currentTime').textContent = now.toLocaleDateString('ru-RU', options);
+                document.getElementById('currentTime').textContent =
+                    now.toLocaleDateString('ru-RU', options);
             }
 
             // ============ Init ============
             function init() {
-                // Check session immediately
-                checkSession();
+                checkSession();                 // один раз при загрузке
 
-                // Load statistics
                 loadStats();
-
-                // Start session timer
                 updateSessionTimer();
                 sessionTimer = setInterval(updateSessionTimer, 1000);
 
-                // Start clock
                 updateClock();
                 setInterval(updateClock, 30000);
 
-                // Check session periodically (every 30 seconds)
-                setInterval(checkSession, 30000);
-
-                // Refresh stats every 60 seconds
+                setInterval(checkSession, 30000); // периодическая проверка + прав
                 setInterval(loadStats, 60000);
             }
 
-            // Run when DOM is ready
             if (document.readyState === 'loading') {
                 document.addEventListener('DOMContentLoaded', init);
             } else {
                 init();
             }
-
         })();
     </script>
 </body>

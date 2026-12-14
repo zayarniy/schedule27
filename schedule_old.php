@@ -2,6 +2,7 @@
 // schedule.php - Управление расписанием
 
 require_once 'config.php';
+requireAccess();
 require_once 'db.php';
 
 // Проверка авторизации

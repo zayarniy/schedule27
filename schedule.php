@@ -1,7 +1,8 @@
 <?php
 // schedule2.php - Расписание 2 (новая версия)
 
-require_once 'config.php';
+require_once 'auth.php';
+requireAccess();
 require_once 'db.php';
 
 // Проверка авторизации
@@ -2305,26 +2306,7 @@ function getTeacherFullName($teacher)
     <!-- Overlay -->
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
 
-    <!-- Sidebar -->
-    <div class="sidebar" id="sidebar">
-        <nav class="nav flex-column">
-            <a href="dashboard.html" class="nav-link active"><i class="bi bi-house"></i> Главная</a>
-            <a href="teachers.php" class="nav-link"><i class="bi bi-person-badge"></i> Учителя</a>
-            <a href="students.php" class="nav-link"><i class="bi bi-person-rolodex"></i> Ученики</a>
-            <a href="classes.php" class="nav-link"><i class="bi bi-building"></i> Классы</a>
-            <a href="subgroups.php" class="nav-link"><i class="bi bi-layers"></i> Подгруппы</a>
-            <a href="schedule.php" class="nav-link"><i class="bi bi-table"></i> Расписание</a>
-            <a href="groups.php" class="nav-link"><i class="bi bi-table"></i> Группы</a>
-            <a href="rooms.php" class="nav-link"><i class="bi bi-door-closed"></i> Кабинеты</a>
-            <a href="subjects.php" class="nav-link"><i class="bi bi-book"></i> Предметы</a>
-            <a href="lesson_templates.php" class="nav-link"><i class="bi bi-book"></i> Уроки</a>
-            <hr class="mx-3">
-            <a href="public_schedule.php" class="nav-link"><i class="bi bi-eye"></i>Расписания учеников</a>
-            <a href="teachers_schedule.php" class="nav-link"><i class="bi bi-eye"></i>Расписания учителей</a>
-            <a href="reports.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Отчёты</a>
-            <a href="backup.php" class="nav-link"><i class="bi bi-file-earmark-text"></i> Резервные копии</a>
-        </nav>
-    </div>
+<?php $activePage = 'schedule.php'; include 'sidebar.php'; ?>
 
     <!-- Main Content -->
     <div class="main-content fade-in" id="mainContent">
@@ -2863,6 +2845,7 @@ function getTeacherFullName($teacher)
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="nav.js">   </script>
     <script>
         (function () {
             'use strict';

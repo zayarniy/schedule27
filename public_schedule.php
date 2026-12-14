@@ -1,7 +1,6 @@
 <?php
 // public_schedule.php - Публичный просмотр расписания ученика (без авторизации)
 
-require_once 'config.php';
 require_once 'db.php';
 
 $db = Database::getInstance();

@@ -1,7 +1,8 @@
 <?php
 // teachers.php - Управление учителями
 
-require_once 'config.php';
+require_once 'auth.php';
+requireAccess();
 require_once 'db.php';
 
 // Проверка авторизации

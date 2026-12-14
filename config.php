@@ -3,8 +3,8 @@
 
 define('DB_HOST', '127.0.0.1');
 define('DB_PORT', '3306');
-#define('DB_NAME', 'host1340522_schedule27');
-define('DB_NAME', 'schedule27');
+define('DB_NAME', 'host1340522_schedule27');
+#define('DB_NAME', 'schedule27');
 #define('DB_USER', 'host1340522_user26');
 define('DB_USER', 'root');
 #define('DB_PASS', 'a32d3bd4'); // Пустой пароль для root

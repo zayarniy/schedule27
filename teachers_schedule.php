@@ -1,7 +1,8 @@
 <?php
 // teachers_schedule.php - Расписание учителя (публичное)
 
-require_once 'config.php';
+require_once 'auth.php';
+requireAccess();
 require_once 'db.php';
 
 $db = Database::getInstance();
